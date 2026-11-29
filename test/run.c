@@ -921,9 +921,9 @@ static void t_cmdcombo(void) {
     {   /* commands with a revenge cap per use (CommandRevenge): one use = the command's state without a break */
         extern int speed_cmd_hit(int *cap1000, int *tok); extern void test_cr_track(u8 *pl); extern void test_cmd_caps(const char *s);
         int cap = 0, t1 = 0, t2 = 0, t3 = 0;
-        test_cmd_caps("6e:6.5, 6f:6.5, 70:6.5, 7a:6.5, 7b:6.5, 7d:6.5, 7e:6.5");
+        test_cmd_caps("6e:6, 6f:6, 70:6, 7a:6, 7b:6, 7d:6, 7e:6");
         *st = 0x10; *part = 3; *cmdid = 0x6f; test_cr_track(pl);
-        CHECK(speed_cmd_hit(&cap, &t1) && cap == 6500, "Ars Arcanum: a hit of a capped command, at most 6.5 (%d)", cap);
+        CHECK(speed_cmd_hit(&cap, &t1) && cap == 6000, "Ars Arcanum: a hit of a capped command, at most 6 (%d)", cap);
         test_cr_track(pl); test_cr_track(pl);
         CHECK(speed_cmd_hit(&cap, &t2) && t2 == t1, "... its next press, still in the command: the same use");
         *st = 1; *part = 0; test_cr_track(pl);
@@ -935,9 +935,9 @@ static void t_cmdcombo(void) {
         *part = 3; *cmdid = 0x5b; test_cr_track(pl);
         CHECK(!speed_cmd_hit(&cap, &t3), "Quick Blitz (not on the list): no cap");
         *cmdid = 0x70; test_cr_track(pl);
-        CHECK(speed_cmd_hit(&cap, &t3) && cap == 6500, "Time Splicer: at most 6.5");
+        CHECK(speed_cmd_hit(&cap, &t3) && cap == 6000, "Time Splicer: at most 6");
         *cmdid = 0x7e; test_cr_track(pl);
-        CHECK(speed_cmd_hit(&cap, &t3) && cap == 6500, "Limit Storm: at most 6.5");
+        CHECK(speed_cmd_hit(&cap, &t3) && cap == 6000, "Limit Storm: at most 6");
         *st = 1; *part = 0; test_cr_track(pl); }
     #undef COMBO
     #undef CMD
