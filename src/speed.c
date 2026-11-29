@@ -853,7 +853,7 @@ static void style_hit_ini(void) {
     if (c_style_fin < 0.0f) c_style_fin = 0.0f;
     GetPrivateProfileStringA("Bundle", "StyleStep", "f:1.875, d:1.5, 8:1.875, 4:1.875, c:1.875, e:1.875", b, sizeof b, g_ini);
     g_ss_n = style_list(b, g_ss_id, g_ss_v);
-    GetPrivateProfileStringA("Bundle", "CommandRevenge", "6e:5, 6f:5, 70:5, 7a:5, 7b:5, 7d:5, 7e:5", b, sizeof b, g_ini);
+    GetPrivateProfileStringA("Bundle", "CommandRevenge", "6e:6.5, 6f:6.5, 70:6.5, 7a:6.5, 7b:6.5, 7d:6.5, 7e:6.5", b, sizeof b, g_ini);
     g_cr_n = style_list(b, g_cr_id, g_cr_v);
     GetPrivateProfileStringA("Bundle", "StyleFirstStep", "10:0.5, 9:2.5, 2:2.5, 5:1.5, 6:1.5, 7:1.5, a:1.5, 3:1.5, b:1.5", b, sizeof b, g_ini);
     g_sf_n = 0;
