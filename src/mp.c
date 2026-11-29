@@ -325,22 +325,24 @@ static s16 g_cost_over[CMD_MAX];        /* 0 = none */
    Deep Freeze (one 350 hit) stays at 25, as asked.  2026-11-10, asked, by shop price against commands priced
    alike: the three Surges 30 (were 20, 15, 20), Ars Solum 45, Transcendence / Tornado Strike / Meteor Crash /
    Magic Hour 35, Raging Storm 30, Brutal Blast / Zantetsuken / Dark Haze 25 (were 25, 25, 25, 25, 25, 25, 20,
-   20, 15).  Mini and Break Time stay.
+   20, 15).  Mini and Break Time stay.  2026-11-29, asked: Sonic Blade 50 (was 30), the three Surges 45 (30),
+   Transcendence 50 (35), Fission Firaga 25 (20), Voltage Stack 70 (40).
    [Cost] still overrides any of these. */
 #define FAITH 0xa6
 static const struct { u8 id, cost; } k_rebalance[] = {
     { 0x7c, 50 },  /* Salvation */        { 0xaf, 50 },  /* Meteor */           { 0xaa, 50 },  /* Firaga Burst */
     { 0x63, 50 },  /* Chaos Blade */      { 0x70, 50 },  /* Time Splicer */     { 0x6f, 50 },  /* Ars Arcanum */
     { 0xad, 45 },  /* Quake */            { 0x98, 45 },  /* Seeker Mine */      { 0x97, 40 },  /* Mine Square */
-    { 0x96, 35 },  /* Mine Shield */      { 0x80, 35 },  /* Geo Impact */       { 0x62, 30 },  /* Sonic Blade */
+    { 0x96, 35 },  /* Mine Shield */      { 0x80, 35 },  /* Geo Impact */       { 0x62, 50 },  /* Sonic Blade */
     { 0x68, 30 },  /* Spark Raid */       { 0x81, 30 },  /* Sacrifice */        { 0x89, 30 },  /* Crawling Fire */
     { 0xa5, 30 },  /* Warp */             { 0xa8, 30 },  /* Glacier */          { 0x88, 25 },  /* Triple Firaga */
     { 0x8d, 25 },  /* Triple Blizzaga */  { 0x7f, 25 },  /* Collision Magnet */ { 0x7b, 25 },  /* Magnet Spiral */
-    { 0x6a, 30 },  /* Fire Surge */       { 0x6b, 30 },  /* Barrier Surge */    { 0x6c, 30 },  /* Thunder Surge */
-    { 0x6e, 45 },  /* Ars Solum */        { 0xab, 30 },  /* Raging Storm */     { 0xb0, 35 },  /* Transcendence */
+    { 0x6a, 45 },  /* Fire Surge */       { 0x6b, 45 },  /* Barrier Surge */    { 0x6c, 45 },  /* Thunder Surge */
+    { 0x6e, 45 },  /* Ars Solum */        { 0xab, 30 },  /* Raging Storm */     { 0xb0, 50 },  /* Transcendence */
     { 0x79, 35 },  /* Tornado Strike */   { 0x5e, 35 },  /* Meteor Crash */     { 0x5d, 35 },  /* Magic Hour */
     { 0x7a, 25 },  /* Brutal Blast */     { 0x64, 25 },  /* Zantetsuken */      { 0x61, 25 },  /* Dark Haze */
     { 0x5c, 20 },  /* Blitz */
+    { 0x87, 25 },  /* Fission Firaga */   { 0xde, 70 },  /* Voltage Stack */   /* 2026-11-29, asked: with Sonic Blade 50, the Surges 45, Transcendence 50 */
     { FAITH, 50 }, /* Faith: all remaining SP under CureUsesAllMP */
 };
 static int rebalanced(int id) {
