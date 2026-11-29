@@ -1676,3 +1676,12 @@ The styles that Combo Plus / Air Combo Plus extend now add 7.5 with the modifier
 of Firestorm 5, Diamond Dust 6, Thunderbolt 7, Sky Climber a, Spellweaver 3 and Rockbreaker b adds 1.5, of
 Bladecharge 9 and Critical Impact 2 adds 2.5 (the rest 1 each).  Keyed by the style's attack number, so the same for
 every character.  Frozen Fortune (10:0.5) and the styles that ignore the modifiers (StyleStep) are unchanged.
+
+## Commands with a revenge cap per use (2026-11-29; speed.c cr_*, `[Bundle] CommandRevenge`, revenge.lua cmdCap)
+One use of Ars Solum 6e, Ars Arcanum 6f, Brutal Blast 7a, Magnet Spiral 7b, Windcutter 7d and Limit Storm 7e adds at
+most 5 (the user's log: Ars Arcanum's 8 hits made Vanitas b10ex02, limit 7.2, break out).  speed_cmd_hit (Lua
+BBS_CmdHit) gives the cap x 1000 and a use token: a use = the local player in state 0x10 with a part other than 5
+without a break (the token moves on at a new start or a different command id), so the multi-press commands' extra
+presses are one use.  hitValue adds each hit's usual value (1, launch 1.5, finisher category 3) until the use's sum
+reaches the cap.  Hits on armour do not count toward it (shielded returns before hitValue).  Not covered: hits that
+land after the player has left the command (a shot still flying) count as whatever the player is doing then.

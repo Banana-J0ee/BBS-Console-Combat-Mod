@@ -275,6 +275,16 @@ static int MSABI rv_style(void *L) {
     FN(void, LUA_PUSHINT, void*, long long)(L, (long long)tok);
     return 2;
 }
+/* BBS_CmdHit(): for the hit being taken now, a command whose one use adds at most a set revenge (speed.c
+   speed_cmd_hit) - its total x 1000 and the use's token, or -1 and 0. */
+static int MSABI rv_cmd(void *L) {
+    extern int speed_cmd_hit(int *cap1000, int *tok);
+    int v = -1, tok = 0;
+    if (!speed_cmd_hit(&v, &tok)) { v = -1; tok = 0; }
+    FN(void, LUA_PUSHINT, void*, long long)(L, (long long)v);
+    FN(void, LUA_PUSHINT, void*, long long)(L, (long long)tok);
+    return 2;
+}
 static char boss_buf[32768];
 static int MSABI rv_boss_ini(void *L) {
     if (FN(int, LUA_GETTOP, void*)(L) < 1) return 0;
@@ -314,6 +324,8 @@ static int MSABI lua_load_hook(void *L, const char *buf, size_t n, const char *n
             if (pushint_ok()) {                       /* Command Style steps (BBS_StyleHit) */
                 FN(void, LUA_PUSHCCL, void*, void*, int)(L, (void*)rv_style, 0);
                 FN(void, LUA_SETFIELD, void*, int, const char*)(L, -10002, "BBS_StyleHit");
+                FN(void, LUA_PUSHCCL, void*, void*, int)(L, (void*)rv_cmd, 0);   /* capped commands (BBS_CmdHit) */
+                FN(void, LUA_SETFIELD, void*, int, const char*)(L, -10002, "BBS_CmdHit");
             }
         } else if (g_debug) LOG("bundle: Lua API does not match: bbskh2_boss.ini not read (built-in values)");
         buf = (const char*)rv_buf; n = sizeof rv_buf;

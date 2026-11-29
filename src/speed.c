@@ -806,6 +806,30 @@ int speed_style_hit(int *v1000, int *tok) {
     return 1;
 }
 void test_style_track(u8 *pl) { style_track(pl); }
+/* Commands whose one use adds at most a set revenge ([Bundle] CommandRevenge, "id:total, ..."): the boss script
+   (BBS_CmdHit) adds each hit's usual value until the use reaches its total, the rest 0.  A use = the player in the
+   command's state (0x10, a part other than the combo's 5) without a break: the extra presses of Ars Arcanum / Ars
+   Solum are the same use. */
+static u16   g_cr_id[16]; static float g_cr_v[16]; static int g_cr_n;
+static int   g_cr_in, g_cr_tok; static u16 g_cr_cmd;
+static void cr_track(u8 *pl) {
+    if (!pl || !g_cr_n) return;
+    u16 st = *(u16*)(pl + 0x304), id = *(u16*)(pl + 0x312);
+    int in = st == 0x10 && *(s16*)(pl + 0x310) != 5;
+    if (in && (!g_cr_in || id != g_cr_cmd)) { g_cr_tok++; g_cr_cmd = id; }
+    g_cr_in = in;
+}
+int speed_cmd_hit(int *cap1000, int *tok) {
+    cr_track(local_player());
+    if (!g_cr_in) return 0;
+    for (int i = 0; i < g_cr_n; i++) if (g_cr_id[i] == g_cr_cmd) {
+        *cap1000 = (int)(g_cr_v[i] * 1000.0f + 0.5f); *tok = g_cr_tok & 0xffffff;
+        if (g_debug) LOG("revenge: a hit of command %x (use %d), at most %.2f for the use", g_cr_cmd, *tok, g_cr_v[i]);
+        return 1;
+    }
+    return 0;
+}
+void test_cr_track(u8 *pl) { cr_track(pl); }
 int *test_style_once(void) { return &c_style_once; }
 static int style_list(const char *src, u16 *ids, float *vals) {
     char b[256]; snprintf(b, sizeof b, "%s", src);
@@ -821,6 +845,7 @@ static int style_list(const char *src, u16 *ids, float *vals) {
     return n;
 }
 void test_style_steps(const char *s) { g_ss_n = style_list(s, g_ss_id, g_ss_v); }
+void test_cmd_caps(const char *s) { g_cr_n = style_list(s, g_cr_id, g_cr_v); }
 static void style_hit_ini(void) {
     char b[256];
     GetPrivateProfileStringA("Bundle", "StyleHitOnce", "1", b, sizeof b, g_ini); c_style_once = atoi(b);
@@ -828,6 +853,8 @@ static void style_hit_ini(void) {
     if (c_style_fin < 0.0f) c_style_fin = 0.0f;
     GetPrivateProfileStringA("Bundle", "StyleStep", "f:1.875, d:1.5, 8:1.875, 4:1.875, c:1.875, e:1.875", b, sizeof b, g_ini);
     g_ss_n = style_list(b, g_ss_id, g_ss_v);
+    GetPrivateProfileStringA("Bundle", "CommandRevenge", "6e:5, 6f:5, 7a:5, 7b:5, 7d:5, 7e:5", b, sizeof b, g_ini);
+    g_cr_n = style_list(b, g_cr_id, g_cr_v);
     GetPrivateProfileStringA("Bundle", "StyleFirstStep", "10:0.5, 9:2.5, 2:2.5, 5:1.5, 6:1.5, 7:1.5, a:1.5, 3:1.5, b:1.5", b, sizeof b, g_ini);
     g_sf_n = 0;
     for (char *q = b; *q && g_sf_n < 16; ) {

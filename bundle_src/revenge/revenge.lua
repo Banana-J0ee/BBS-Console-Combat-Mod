@@ -367,10 +367,19 @@ local function styleValue(st, cat)
   st.styleTok = tok
   return v / 1000
 end
-local function hitValue(st, kind, cat)
+-- Capped commands (BBS_CmdHit, [Bundle] CommandRevenge in bbskh2.ini: Ars Arcanum, Ars Solum, ...): one use of
+-- the command adds each hit's usual value until it reaches the command's total, the rest 0.
+local function cmdCap(st, cat)
+  if cat == COMMAND_CATEGORY_SHOOTLOCK then return nil end
+  local f = rawget(_G, "BBS_CmdHit")
+  if type(f) ~= "function" then return nil end
+  local ok, c, tok = pcall(f)
+  if not ok or type(c) ~= "number" or c < 0 then return nil end
+  if st.cmdTok ~= tok then st.cmdTok = tok; st.cmdSum = 0 end
+  return c / 1000
+end
+local function plainValue(st, kind, cat)
   local w = RV.weight
-  local sv = styleValue(st, cat)
-  if sv ~= nil then return sv end
   if cat == COMMAND_CATEGORY_FINISH then return w.finish end
   if cat == COMMAND_CATEGORY_SHOOTLOCK then return w.shootlock end
   if cat == COMMAND_CATEGORY_MACIG then
@@ -385,6 +394,20 @@ local function hitValue(st, kind, cat)
   local v = w.default
   if kind == ATK_KIND_DMG_BLOW or kind == ATK_KIND_DMG_TOSS or kind == ATK_KIND_DMG_BEAT or kind == ATK_KIND_DMG_FLICK then
     v = v + w.launch
+  end
+  return v
+end
+local function hitValue(st, kind, cat)
+  local sv = styleValue(st, cat)
+  if sv ~= nil then return sv end
+  local cap = cmdCap(st, cat)
+  local v = plainValue(st, kind, cat)
+  if cap ~= nil then
+    local left = cap - (st.cmdSum or 0)
+    if v > left then v = left end
+    if v < 0 then v = 0 end
+    st.cmdSum = (st.cmdSum or 0) + v
+    if v == 0 or st.cmdSum >= cap then rlog("command use", st.cmdTok, "at its cap", cap, "- this hit adds", v) end
   end
   return v
 end

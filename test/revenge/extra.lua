@@ -1563,5 +1563,27 @@ do
   check(math.abs(st.rv - 9.0) < 1e-6, "no style: each hit 1 again (" .. st.rv .. ")")
   rawset(_G, "BBS_StyleHit", nil)
 end
+-- Capped commands (BBS_CmdHit): one use adds each hit's value up to the command's total, the rest 0
+do
+  local cur = { v = -1, tok = 0 }
+  rawset(_G, "BBS_CmdHit", function() return cur.v, cur.tok end)
+  M.script("b85vs00")
+  local e, h = M.create("b85vs00")
+  local st = BBS_REVENGE.ents.b85vs00
+  rawset(e, "Update", function() end); rawset(e, "Debug", function() end)
+  pcall(e.GotoState, e, "Idling")
+  st.limit = 100
+  local r0 = st.rv
+  cur.v, cur.tok = 5000, 1                                 -- Ars Arcanum: at most 5 a use
+  for i = 1, 9 do hit(h) end
+  check(math.abs(st.rv - r0 - 5.0) < 1e-6, "command cap: 9 hits of one use add 5 (" .. (st.rv - r0) .. ")")
+  cur.tok = 2; hit(h); hit(h)
+  check(math.abs(st.rv - r0 - 7.0) < 1e-6, "command cap: the next use counts again, 2 hits 2 (" .. (st.rv - r0) .. ")")
+  cur.tok = 3; for i = 1, 4 do hit(h) end; hit(h, nil, COMMAND_CATEGORY_FINISH)
+  check(math.abs(st.rv - r0 - 12.0) < 1e-6, "command cap: 4 hits and a finisher hit (3) stop at 5 (" .. (st.rv - r0) .. ")")
+  cur.v, cur.tok = -1, 0; hit(h); hit(h)
+  check(math.abs(st.rv - r0 - 14.0) < 1e-6, "no capped command: each hit 1 again (" .. (st.rv - r0) .. ")")
+  rawset(_G, "BBS_CmdHit", nil)
+end
 io.write(fails == 0 and "ALL OK\n" or ("FAILED " .. fails .. "\n"))
 os.exit(fails == 0 and 0 or 1)

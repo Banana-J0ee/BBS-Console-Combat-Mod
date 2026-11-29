@@ -918,6 +918,25 @@ static void t_cmdcombo(void) {
         CHECK(*cnt == 2, "MovementEndsCombo=0: the counter is left as the game has it");
         COMBO(2, 0x22); *st = 0x11; *part = 4; test_mv_frame(pl, 1);
         CHECK(*cnt == 2, "a spell does not touch the counter"); }
+    {   /* commands with a revenge cap per use (CommandRevenge): one use = the command's state without a break */
+        extern int speed_cmd_hit(int *cap1000, int *tok); extern void test_cr_track(u8 *pl); extern void test_cmd_caps(const char *s);
+        int cap = 0, t1 = 0, t2 = 0, t3 = 0;
+        test_cmd_caps("6e:5, 6f:5, 7a:5, 7b:5, 7d:5, 7e:5");
+        *st = 0x10; *part = 3; *cmdid = 0x6f; test_cr_track(pl);
+        CHECK(speed_cmd_hit(&cap, &t1) && cap == 5000, "Ars Arcanum: a hit of a capped command, at most 5 (%d)", cap);
+        test_cr_track(pl); test_cr_track(pl);
+        CHECK(speed_cmd_hit(&cap, &t2) && t2 == t1, "... its next press, still in the command: the same use");
+        *st = 1; *part = 0; test_cr_track(pl);
+        CHECK(!speed_cmd_hit(&cap, &t3), "standing: no capped command");
+        *st = 0x10; *part = 3; test_cr_track(pl);
+        CHECK(speed_cmd_hit(&cap, &t3) && t3 != t1, "Ars Arcanum again after it: a new use");
+        *part = 5; *cmdid = 1; test_cr_track(pl);
+        CHECK(!speed_cmd_hit(&cap, &t3), "the combo: no capped command");
+        *part = 3; *cmdid = 0x5b; test_cr_track(pl);
+        CHECK(!speed_cmd_hit(&cap, &t3), "Quick Blitz (not on the list): no cap");
+        *cmdid = 0x7e; test_cr_track(pl);
+        CHECK(speed_cmd_hit(&cap, &t3) && cap == 5000, "Limit Storm: at most 5");
+        *st = 1; *part = 0; test_cr_track(pl); }
     #undef COMBO
     #undef CMD
     #undef IDLE
