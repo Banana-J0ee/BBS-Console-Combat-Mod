@@ -1670,3 +1670,9 @@ Asked: does any of the PSP's online / ad-hoc play (Mirage Arena co-op, versus mo
   pick after a command 5aa holds the command's own record.  The combo's record is now noted with its step, the
   pick is run with it for each step the commands took (two commands in a row: both attacks), and 5aa is put in as
   the record of the attack the command replaced (or the one before, when no attack is found).
+
+## Style revenge: first step +0.5 (2026-11-29; speed.c `[Bundle] StyleFirstStep`)
+The styles that Combo Plus / Air Combo Plus extend now add 7.5 with the modifiers and 4.5 without: the first step
+of Firestorm 5, Diamond Dust 6, Thunderbolt 7, Sky Climber a, Spellweaver 3 and Rockbreaker b adds 1.5, of
+Bladecharge 9 and Critical Impact 2 adds 2.5 (the rest 1 each).  Keyed by the style's attack number, so the same for
+every character.  Frozen Fortune (10:0.5) and the styles that ignore the modifiers (StyleStep) are unchanged.

@@ -828,7 +828,7 @@ static void style_hit_ini(void) {
     if (c_style_fin < 0.0f) c_style_fin = 0.0f;
     GetPrivateProfileStringA("Bundle", "StyleStep", "f:1.875, d:1.5, 8:1.875, 4:1.875, c:1.875, e:1.875", b, sizeof b, g_ini);
     g_ss_n = style_list(b, g_ss_id, g_ss_v);
-    GetPrivateProfileStringA("Bundle", "StyleFirstStep", "10:0.5, 9:2, 2:2", b, sizeof b, g_ini);
+    GetPrivateProfileStringA("Bundle", "StyleFirstStep", "10:0.5, 9:2.5, 2:2.5, 5:1.5, 6:1.5, 7:1.5, a:1.5, 3:1.5, b:1.5", b, sizeof b, g_ini);
     g_sf_n = 0;
     for (char *q = b; *q && g_sf_n < 16; ) {
         while (*q && !((*q >= '0' && *q <= '9') || (*q >= 'a' && *q <= 'f') || (*q >= 'A' && *q <= 'F'))) q++;
