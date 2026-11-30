@@ -343,7 +343,7 @@ static s16 g_cost_over[CMD_MAX];        /* 0 = none */
    alike: the three Surges 30 (were 20, 15, 20), Ars Solum 45, Transcendence / Tornado Strike / Meteor Crash /
    Magic Hour 35, Raging Storm 30, Brutal Blast / Zantetsuken / Dark Haze 25 (were 25, 25, 25, 25, 25, 25, 20,
    20, 15).  Mini and Break Time stay.  2026-11-29, asked: Sonic Blade 50 (was 30), the three Surges 45 (30),
-   Transcendence 50 (35), Fission Firaga 25 (20), Voltage Stack 70 (40); Windcutter 30 (20), Aerial Slam 30 (20), Enchanted Step 25 (15), Tornado Strike 40 (35).
+   Transcendence 50 (35), Fission Firaga 25 (20), Voltage Stack 70 (40); Windcutter 30 (20), Aerial Slam 30 (20), Enchanted Step 25 (15), Tornado Strike 40 (35), Ice Barrage 30 (25).
    [Cost] still overrides any of these. */
 #define FAITH 0xa6
 static const struct { u8 id, cost; } k_rebalance[] = {
@@ -360,7 +360,8 @@ static const struct { u8 id, cost; } k_rebalance[] = {
     { 0x7a, 25 },  /* Brutal Blast */     { 0x64, 25 },  /* Zantetsuken */      { 0x61, 25 },  /* Dark Haze */
     { 0x5c, 20 },  /* Blitz */
     { 0x87, 25 },  /* Fission Firaga */   { 0xde, 70 },  /* Voltage Stack */   { 0x7d, 30 },  /* Windcutter */   { 0x6d, 30 },  /* Aerial Slam */
-    { 0xe6, 25 },  /* Enchanted Step (Cinderella's D-Link; by its class 15) */   /* 2026-11-29, asked: with Sonic Blade 50, the Surges 45, Transcendence 50 */
+    { 0xe6, 25 },  /* Enchanted Step (Cinderella's D-Link; by its class 15) */
+    { 0xa9, 30 },  /* Ice Barrage (by its tier 25) */   /* 2026-11-29, asked: with Sonic Blade 50, the Surges 45, Transcendence 50 */
     { FAITH, 50 }, /* Faith: all remaining SP under CureUsesAllMP */
 };
 static int rebalanced(int id) {
