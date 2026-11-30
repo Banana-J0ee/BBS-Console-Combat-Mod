@@ -585,7 +585,7 @@ static void t_ether(void) {
       CHECK(mp_cost(0xad) == 45 && mp_cost(0x98) == 45 && mp_cost(0x97) == 40 && mp_cost(0x96) == 35 && mp_cost(0x80) == 35, "Quake / Seeker Mine 45, Mine Square 40, Mine Shield / Geo Impact 35");
       CHECK(mp_cost(0x62) == 50 && mp_cost(0x68) == 30 && mp_cost(0x81) == 30 && mp_cost(0x89) == 30 && mp_cost(0xa5) == 30 && mp_cost(0xa8) == 30, "Sonic Blade 50; 30: Spark Raid, Sacrifice, Crawling Fire, Warp, Glacier");
       CHECK(mp_cost(0x88) == 25 && mp_cost(0x8d) == 25 && mp_cost(0x7f) == 25 && mp_cost(0x7b) == 25 && mp_cost(0x5c) == 20 && mp_cost(0x6a) == 45 && mp_cost(0x6b) == 45 && mp_cost(0x6c) == 45, "25 Triples / magnets, 20 Blitz, 45 the three Surges");
-      CHECK(mp_cost(0x87) == 25 && mp_cost(0xde) == 70 && mp_cost(0xb0) == 50 && mp_cost(0x7d) == 30 && mp_cost(0x6d) == 30, "Fission Firaga 25, Voltage Stack 70, Transcendence 50, Windcutter 30, Aerial Slam 30");
+      CHECK(mp_cost(0x87) == 25 && mp_cost(0xde) == 70 && mp_cost(0xb0) == 50 && mp_cost(0x7d) == 30 && mp_cost(0x6d) == 30 && mp_cost(0xe6) == 25, "Fission Firaga 25, Voltage Stack 70, Transcendence 50, Windcutter 30, Aerial Slam 30, Enchanted Step 25");
       CHECK(mp_cost(0x6e) == 45 && mp_cost(0x79) == 35 && mp_cost(0x5e) == 35 && mp_cost(0x5d) == 35 && mp_cost(0xab) == 30
             && mp_cost(0x7a) == 25 && mp_cost(0x64) == 25 && mp_cost(0x61) == 25 && mp_cost(0xb1) == 10 && mp_cost(0x82) == 20,
             "by price: Ars Solum 45; Tornado Strike, Meteor Crash, Magic Hour 35; Raging Storm 30; Brutal Blast, Zantetsuken, Dark Haze 25; Mini 10, Break Time 20 kept");
@@ -597,7 +597,7 @@ static void t_ether(void) {
     /* the commands only D-Link decks have: by class, as the game costs ordinary commands; their two heals as Cure */
     { extern int *test_dlink_cost(void); extern s16 *mp_cost_overrides(void); extern int mp_would_burn(int id);
       static const struct { int id, cost; const char *name; } dl[] = {
-          { 0xe4, 15, "Holy" }, { 0xe5, 10, "WishTurn" }, { 0xe6, 15, "FairyStep" }, { 0xe7, 15, "WishShot" }, { 0xe8, 30, "FairyCure" },
+          { 0xe4, 15, "Holy" }, { 0xe5, 10, "WishTurn" }, { 0xe6, 25, "FairyStep" }, { 0xe7, 15, "WishShot" }, { 0xe8, 30, "FairyCure" },
           { 0xe9, 30, "Doc" }, { 0xea, 15, "Grumpy" }, { 0xeb, 15, "Sneezy" }, { 0xec, 10, "Happy" }, { 0xed, 15, "Sleepy" },
           { 0xee, 15, "Bashful" }, { 0xef, 20, "Dopey" }, { 0xf0, 20, "DarkAxis" }, { 0xf1, 20, "DarkSplicer" } };
       for (unsigned i = 0; i < sizeof dl / sizeof *dl; i++)
