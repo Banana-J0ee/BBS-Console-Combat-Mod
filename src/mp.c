@@ -41,6 +41,22 @@ static float c_max_per_slot = 10.0f;   /* extra MP per command deck slot the cha
 static float c_max_per_level = 0.0f;   /* extra MP per level above 1 */
 static float c_cost_scale = 1.0f;      /* MP cost = command's reload seconds x this */
 static int   c_cure_all = 1;           /* Cure/Cura/Curaga and the Group cures use all remaining MP (KH2 rule) */
+/* [MP] AllCost: commands that use all remaining SP like the cures (whatever CureUsesAllMP says); under Focus
+   Exchange a physical one needs the whole Focus gauge (100) and empties it.  Ars Solum 6e, Ars Arcanum 6f. */
+static u16   g_all_id[16]; static int g_all_n;
+static void all_list(const char *s) {
+    g_all_n = 0;
+    while (s && *s && g_all_n < 16) {
+        while (*s == ' ' || *s == ',' || *s == '\t') s++;
+        if (!*s) break;
+        char *e; long v = strtol(s, &e, 16);
+        if (e == s) break;
+        if (v > 0 && v < 0x240) g_all_id[g_all_n++] = (u16)v;
+        s = e;
+    }
+}
+static int in_all(int id) { for (int i = 0; i < g_all_n; i++) if (g_all_id[i] == id) return 1; return 0; }
+void test_all_list(const char *s) { all_list(s); }
 static int   c_rebalance = 1;          /* the strongest commands cost by their strength (see k_rebalance) */
 static float c_charge_seconds = 25.0f; /* MP charge: seconds to recharge from empty (KH2: 50) */
 static float c_haste_bonus = 0.10f;    /* ... divided by 1 + this for every Magic Haste ("MP Haste") installed */
@@ -215,6 +231,7 @@ static void load_ini(void) {
     c_max_per_level = ini_f("MP", "MaxPerLevel", c_max_per_level);
     c_cost_scale = ini_f("MP", "CostScale", c_cost_scale);
     c_cure_all = (int)ini_f("MP", "CureUsesAllMP", (float)c_cure_all);
+    { char b[256]; GetPrivateProfileStringA("MP", "AllCost", "6e, 6f", b, sizeof b, g_ini); all_list(b); }
     c_rebalance = (int)ini_f("MP", "Rebalanced", (float)c_rebalance);
     c_charge_seconds = ini_f("MP", "ChargeSeconds", c_charge_seconds);
     c_haste_bonus = ini_f("MP", "MPHasteBonus", c_haste_bonus);
@@ -384,6 +401,7 @@ static int is_cure(int id) {
     if (id <= 0 || id >= CMD_MAX || g_cost_over[id] > 0) return 0;
     return (id >= 0x92 && id <= 0x94) || (id >= 0xd3 && id <= 0xd5) || (c_dlink_cost && is_dlink_cure(id)) || (c_rebalance && id == FAITH);
 }
+static int is_all(int id) { return (c_cure_all && is_cure(id)) || in_all(id); }   /* uses all remaining SP */
 
 /* would using this command now end in MP burn?  (what the menu marks) */
 s16 *mp_cost_overrides(void) { return g_cost_over; }
@@ -391,7 +409,7 @@ int *test_dlink_cost(void) { return &c_dlink_cost; }
 int *test_rebalance(void) { return &c_rebalance; }
 int mp_would_burn(int id) {
     if (g_burn || id <= 0 || id >= CMD_MAX || mp_fx(id)) return 0;     /* Focus Exchange: no MP charge to warn of */
-    if (c_cure_all && is_cure(id)) return 1;
+    if (is_all(id)) return 1;
     return g_mp - mp_cost(id) < 0.5f;
 }
 /* ---------------- MP cost in the command descriptions ----------------
@@ -421,17 +439,19 @@ int mp_fx(int id) {
     return g && !(*(u32*)(g + 0x84) & 0x100000);
 }
 static float fx_focus(void) { u8 *g = GAUGE; return g ? *(float*)(g + 0x68) : 0; }
-static int fx_ready(int id) { return fx_focus() + 0.001f >= mp_cost(id); }
+/* what a physical command needs in Focus: its cost, or the whole gauge (100, the game's MAX 6ec5b4) for AllCost */
+static float fx_need(int id) { return in_all(id) ? 100.0f : mp_cost(id); }
+static int fx_ready(int id) { return fx_focus() + 0.001f >= fx_need(id); }
 static float fx_progress(int id) {         /* the plate's fill: how far the Focus is towards the cost (100 = ready) */
     if (fx_ready(id)) return 100.0f;
-    float c = mp_cost(id), p = c > 0 ? fx_focus() * 100.0f / c : 0;
+    float c = fx_need(id), p = c > 0 ? fx_focus() * 100.0f / c : 0;
     return p > 99.0f ? 99.0f : p < 0 ? 0 : p;
 }
 /* the Focus gauge's own setter (20ad00) for the new value; it starts the shotlock "consume" display when asked for 0
    and keeps the MAX look and drops the pending gain on its own, so those three are handled here */
 static void fx_spend(int id) {
     u8 *g = GAUGE; if (!g) return;
-    float before = fx_focus(), v = before - mp_cost(id), pend = *(float*)(g + 0x6c);
+    float before = fx_focus(), v = in_all(id) ? 0.0f : before - mp_cost(id), pend = *(float*)(g + 0x6c);
     if (v < 0) v = 0;
     int h = *(int*)(g + 0x8c);
     *(u32*)(g + 0x84) &= ~0x10000u;                                 /* no longer MAX */
@@ -439,8 +459,10 @@ static void fx_spend(int id) {
     if (v > 0.01f) FN(void, 0x20ad00, u8*, float)(g, v);
     else { *(float*)(g + 0x68) = 0; if (h > 0) FN(int, 0x1a7d30, int, u16, float, int)(h, 0xde, 0.0f, 0); }
     *(float*)(g + 0x6c) = pend;
-    if (g_debug) LOG("focus exchange: command %x costs %.1f FP -> %.1f", id, mp_cost(id), *(float*)(g + 0x68));
+    if (g_debug) LOG("focus exchange: command %x costs %.1f FP -> %.1f", id, in_all(id) ? before : mp_cost(id), *(float*)(g + 0x68));
 }
+int test_fx_ready(int id) { return fx_ready(id); }
+void test_fx_spend(int id) { fx_spend(id); }
 /* Every hit the player lands goes through 231900 (the keyblade's hit [293e5a] and the hits of the shots and other
    attacks: 21bb2e, 2d248c, 2d6432, 2fd68d, 2fd7af), which fills the style gauge and gives a flat 2 Focus per hit
    [2319ae -> 208290, the Focus gauge's "pending gain += n"; the other gains - Focus orbs 25f66f, items 262640 /
@@ -503,7 +525,8 @@ static const char *desc_with_cost(int id, const char *text) {
     if (!c_desc_cost || !text || !costs_mp(id)) return NULL;
     char cost[32]; float c = mp_cost(id);
     const char *unit = focusx_on() && fx_physical(id) ? "FP" : "SP";     /* Focus Exchange on: what it costs is Focus */
-    if (c_cure_all && is_cure(id)) snprintf(cost, sizeof cost, "SP All");
+    if (focusx_on() && fx_physical(id) && in_all(id)) snprintf(cost, sizeof cost, "FP All");
+    else if (is_all(id)) snprintf(cost, sizeof cost, "SP All");
     else if (c == (float)(int)c) snprintf(cost, sizeof cost, "%s %d", unit, (int)c);
     else snprintf(cost, sizeof cost, "%s %.1f", unit, c);
     size_t n = strlen(text);
@@ -560,7 +583,7 @@ static void burn_end(void)   { g_burn = 0; g_charge = 0; g_mp = g_mpmax; if (g_d
 
 static void mp_spend(int id) {
     float c = mp_cost(id);
-    if (c_cure_all && is_cure(id)) c = g_mp;
+    if (is_all(id)) c = g_mp;
     g_mp -= c;
     if (g_debug) LOG("mp: command %x costs %.1f -> %.1f / %.0f", id, c, g_mp < 0 ? 0 : g_mp, g_mpmax);
     if (g_mp < 0.5f) burn_start();

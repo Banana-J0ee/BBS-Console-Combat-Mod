@@ -1685,3 +1685,9 @@ without a break (the token moves on at a new start or a different command id), s
 presses are one use.  hitValue adds each hit's usual value (1, launch 1.5, finisher category 3) until the use's sum
 reaches the cap.  Hits on armour do not count toward it (shielded returns before hitValue).  Not covered: hits that
 land after the player has left the command (a shot still flying) count as whatever the player is doing then.
+
+## AllCost: Ars Solum and Ars Arcanum use all SP / a full Focus gauge (2026-11-29; mp.c in_all, `[MP] AllCost`)
+Without Focus Exchange they work like the cures: usable with any SP outside a charge, take all of it, the charge
+starts (is_all = CureUsesAllMP cures + the list: mp_spend, mp_would_burn, "SP All").  With Focus Exchange on (they
+are physical) they need the whole Focus gauge - 100, the value the game's setter 20ad00 calls MAX (6ec5b4) - and
+empty it (fx_need, fx_ready, fx_progress, fx_spend); the description says "FP All".

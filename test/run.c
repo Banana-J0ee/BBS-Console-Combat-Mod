@@ -254,6 +254,16 @@ static void t_fx(void) {
     c = use_go(plate[0]); frame();
     CHECK(c && FOCUS == 80 && *test_burn() == 1, "used in the charge: Focus %.0f, still charging", FOCUS);
     CHECK(use_go(plate[1]) == NULL, "Fire refused in the charge");
+    /* AllCost (Ars Solum 6e, Ars Arcanum 6f): the whole Focus gauge under Focus Exchange, all remaining SP without */
+    {   extern void test_all_list(const char *s); extern int test_fx_ready(int id); extern void test_fx_spend(int id);
+        test_all_list("6e, 6f");
+        const char *d = test_desc(0x6f, "Ars Arcanum text.");
+        CHECK(d && strstr(d, "FP All"), "Ars Arcanum with Focus Exchange: %s", d ? d : "-");
+        FOCUS = 99; CHECK(mp_fx(0x6f) && !test_fx_ready(0x6f), "Focus 99: Ars Arcanum not ready (it needs the whole gauge)");
+        FOCUS = 100; CHECK(test_fx_ready(0x6f) && test_fx_ready(0x6e), "Focus full: Ars Arcanum and Ars Solum ready");
+        test_fx_spend(0x6f); CHECK(FOCUS == 0, "Ars Arcanum empties the gauge (%.0f)", FOCUS);
+        CHECK(!mp_would_burn(0x6f), "under Focus Exchange: no SP charge to warn of");
+        FOCUS = 80; }
     /* the game's Focus gauge switched off: SP as usual */
     *(u32*)(gauge + 0x84) |= 0x100000;
     CHECK(!mp_fx(0x65) && !mp_fx_any(cmd), "Focus gauge off: no Focus Exchange");
@@ -285,6 +295,9 @@ static void t_fx(void) {
     test_fx_set(0); for (int i = 0; i < 1600; i++) frame();
     CHECK(*test_burn() == 0 && !(FLG(0) & 2) && !(FLG(2) & 2), "off, after the charge: every plate ready");
     c = use_go(plate[0]); CHECK(c && FOCUS == 80 && *test_mp() == 90, "off: SP again (SP %.0f, Focus %.0f)", *test_mp(), FOCUS);
+    {   const char *d = test_desc(0x6f, "Ars Arcanum text.");
+        CHECK(d && strstr(d, "SP All"), "Ars Arcanum without Focus Exchange: %s", d ? d : "-");
+        CHECK(mp_would_burn(0x6f) && mp_would_burn(0x6e), "without Focus Exchange: Ars Arcanum / Ars Solum use all remaining SP, like a cure"); }
     #undef FOCUS
     printf("t_fx done\n");
 }
