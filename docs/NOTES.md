@@ -1635,3 +1635,85 @@ Asked: does any of the PSP's online / ad-hoc play (Mirage Arena co-op, versus mo
   descent; his break-out (the dodge) exists only in steps 3-7.  New cfg.scriptArmor(self): where it is true the
   window rule leaves the script's own armour alone.  Braig: InvertedShoot and step >= 8.  The rounds stay open
   past their 46 frames.  Test: extra.lua (open in its rounds, kept on the way down).
+
+## A command in a combo takes one step (2026-11-25; speed.c cb_*, `[Speed] CommandCombo`)
+* Asked for (KH2's rule): a deck command used mid-combo takes the place of one combo step; the next attack carries on
+  from the step after it.  A command on the closing step ends the combo.  Items end the combo; so do Cure, Cura,
+  Curaga, Esuna, Group Cure / Cura / Curaga, the D-Link heals e8 / e9 and Faith (CommandComboEnd).
+* KH2 (exe): the command handler 1403d70ca sends a spell (type 2) through 1403d6ca0(pl, 1), the same "advance the
+  combo" as a swing (counter pl+0xd74 + 1 in a combo, else 1); 1403d7780 = counter >= the ground / air length
+  (status+0x200 / +0x201) picks the spell's finisher motion (magc +0x2c; Cure and Magnet have none, -1).
+* BBS: the next combo hit is picked by 2239b0 (only caller 22a133): counter pl+0x5a2 + 1, length = 1ce2f0 (keyblade)
+  + 221900 (Combo Plus 0x1d3 / Air 0x1d4, through cp_count), at the length the closing hit and counter 0; the combo
+  table's rules (pl+0x5c0, 20 x 0x14) look at the counter, the attack before (pl+0x5a6, set at 22a143) and the
+  target.  An attack after a command enters state 0x10 fresh (229e80 with pl+0x5a0 = 0: counter, +0x5a8, +0x624
+  cleared).
+* Mod: the tick notes the running combo (state 0x10 part 5, counter > 0); a command starting from it (0x10 other
+  part, 0x11) notes step + 1 unless that is the length or the command is listed; state >= 0x12, ground <-> air,
+  CommandComboWindow (0.25 s; 1 s, 0.5 s, 0.25 s, 0.35 s, 0.3 s tried, all 2026-11-27) after the command, or 12 frames out of the combo before the command drop it.  The hook at
+  22a133 puts the counter and the attack before back when the counter is 0 (a fresh combo).  Test: `t_cmdcombo`.
+  Not seen in the game by me.
+* Fix (2026-11-27, the user's log): the same command used again through the command cancel ("cut short for a held
+  press") stays in its state (0x11 Fire, 0x10 deck command) with the same id at pl+0x312, so the tick only counted the
+  first use - Fire x3 after step 1 went on after step 2.  Now the game's command start 21f9b0 (mp.c cmd_start_hook,
+  which charges SP there too) counts the player's starts (mp_cmd_starts); a new start with the same id is a new
+  command and takes the next step ("command combo: %x used again" in the debug log).
+* Fix (2026-11-27, the user's log: the hold felt uneven): the window ran from the end of the command's state, and a
+  spell stays in its state for a while after it can be cancelled - from the "can be cancelled" point the combo was
+  kept 0.25 s once and 0.36 s another time.  Now it runs from the moment the command can be left (the command
+  cancel's CCS_READY for that command, or its animation over) and runs on from there.  And a miss: an attack 0.06 s
+  after a Fire started at step 1 with no "dropped" line - the tick clears the noted step when it sees the attack
+  state, and there it saw it before the game picked the attack's step (counter still 0).  The step is now kept while
+  the counter is 0 (cb_apply takes it at the pick); the silent drops in cb_apply and an attack that started without
+  the hook are logged.
+* Fix (2026-11-27, Ventus' log): Firaga on step 3 of 4 "took the closing step - the combo ends", and the attack
+  straight out of it (state 11 -> 10/5 with no idle between, not through our cut-short) played the closing hit
+  (record 15): the game kept its own counter through the spell (229e80 clears it only with pl+0x5a0 = 0), so the
+  combo went on as if the spell was not there.  A command noted in a combo now clears the game's counter at its
+  start; cb_apply puts the step back at the next pick (or the next attack starts a new combo).
+* Fix (2026-11-27, the user: ice creams did not end the combo): an item only dropped our noted step; the game keeps
+  its own counter through the item state (0x12), so the attack after it went on.  Ice creams are items 0xc5..0xd2
+  (2624e0 -> 237c70 forces a style).  The item state now clears the counter ("combo: item X ends the combo").
+* Ground / air (2026-11-27): the game writes the combo counter in three places only - the pick (+1, 223a17), the
+  closing hit (0 at counter >= length, 223a94: a count past the length plays the closing hit) and a fresh attack
+  (229e80 with chain index pl+0x5a0 = 0, 229eed); nothing on a jump or a landing, so a combo goes on across them
+  when the actions chain into each other.  The noted step now does the same: a command that takes you up or down
+  keeps it (the side is where the command leaves you), a jump, a fall or a landing after the command drops it.
+  The pick takes the length of where the attack is (264a10 at the pick).
+* The command takes its step's attack's place (2026-11-27, the user's log: Rhythm Mixer started over after a
+  command, Dark Impulse did not).  2239b0's table entries (pl+0x5c0 / +0x5c8 for mode 3, 20 x 0x14: byte mode, byte
+  condition count, s16 attack, then up to 4 x {s16 type, s16 value}; types (jump table 223cc0): 0 / 7 always, 1 in the
+  air, 2 attack before (pl+0x5a6), 3 target (1d5a40), 4 condition bit (launch etc.), 8 pl+0x5aa, 9 counter after the
+  +1) can want both the step and the attack before; pl+0x5a6 is the attack just played (22a143 after the pick).  With
+  only the counter moved on, Rhythm Mixer's "step 4 after 875" had no entry and its fall-back entry gave 874; Dark
+  Impulse reached its length (closing hit, whatever the table).  A base combo played the skipped animation (Terra:
+  step 1 + Fire -> 579).  cb_apply now runs the game's pick once for the command's step (counter = step - 1, attack
+  before = the one before the command), takes the attack it gives as the attack before, and puts the pick's changes
+  back (counter, +0x5a4, +0x5a6, +0x320, +0x608; the launch log is kept quiet for it).
+  Not enough for Rhythm Mixer (the user's log: "attack before kept: 874/875", then 874): its entries want the record
+  before - pl+0x5aa (type 8), the record of the attack just played (21e69e.. after 22a110: 5a8 = 5aa = 223cf0(pl,
+  5a4), attack -> record: ids <= 11 through the base combo's slots pl+0x5b0, others are the record) - and by the
+  pick after a command 5aa holds the command's own record.  The combo's record is now noted with its step, the
+  pick is run with it for each step the commands took (two commands in a row: both attacks), and 5aa is put in as
+  the record of the attack the command replaced (or the one before, when no attack is found).
+
+## Style revenge: first step +0.5 (2026-11-29; speed.c `[Bundle] StyleFirstStep`)
+The styles that Combo Plus / Air Combo Plus extend now add 7.5 with the modifiers and 4.5 without: the first step
+of Firestorm 5, Diamond Dust 6, Thunderbolt 7, Sky Climber a, Spellweaver 3 and Rockbreaker b adds 1.5, of
+Bladecharge 9 and Critical Impact 2 adds 2.5 (the rest 1 each).  Keyed by the style's attack number, so the same for
+every character.  Frozen Fortune (10:0.5) and the styles that ignore the modifiers (StyleStep) are unchanged.
+
+## Commands with a revenge cap per use (2026-11-29; speed.c cr_*, `[Bundle] CommandRevenge`, revenge.lua cmdCap)
+One use of Ars Solum 6e, Ars Arcanum 6f, Time Splicer 70 (added the same day), Brutal Blast 7a, Magnet Spiral 7b, Windcutter 7d and Limit Storm 7e adds at
+most 6 (5 at first, then 6.5, then 6, all 2026-11-29; the user's log: Ars Arcanum's 8 hits made Vanitas b10ex02, limit 7.2, break out).  speed_cmd_hit (Lua
+BBS_CmdHit) gives the cap x 1000 and a use token: a use = the local player in state 0x10 with a part other than 5
+without a break (the token moves on at a new start or a different command id), so the multi-press commands' extra
+presses are one use.  hitValue adds each hit's usual value (1, launch 1.5, finisher category 3) until the use's sum
+reaches the cap.  Hits on armour do not count toward it (shielded returns before hitValue).  Not covered: hits that
+land after the player has left the command (a shot still flying) count as whatever the player is doing then.
+
+## AllCost: Ars Solum and Ars Arcanum use all SP / a full Focus gauge (2026-11-29; mp.c in_all, `[MP] AllCost`)
+Without Focus Exchange they work like the cures: usable with any SP outside a charge, take all of it, the charge
+starts (is_all = CureUsesAllMP cures + the list: mp_spend, mp_would_burn, "SP All").  With Focus Exchange on (they
+are physical) they need the whole Focus gauge - 100, the value the game's setter 20ad00 calls MAX (6ec5b4) - and
+empty it (fx_need, fx_ready, fx_progress, fx_spend); the description says "FP All".

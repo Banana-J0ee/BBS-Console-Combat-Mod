@@ -354,7 +354,31 @@ end
 -- KH2's weights, from its attack data.  Magic is capped per cast: hits
 -- within magicWin frames of each other count as one cast of at most
 -- magicCast, the way KH2 gives multi-hit spells small per-tick values.
-local function hitValue(st, kind, cat)
+-- Command Styles (BBS_StyleHit, from the C side): each step of a style's combo adds its value (1; the first step of
+-- some styles less) once - its first hit on this boss, the rest of that step's hits 0 - and a style finisher its
+-- value once: the way KH2 gives a multi-hit move's repeating part no revenge.  Other hits as below.
+local function styleValue(st, cat)
+  if cat == COMMAND_CATEGORY_MACIG or cat == COMMAND_CATEGORY_SHOOTLOCK then return nil end
+  local f = rawget(_G, "BBS_StyleHit")
+  if type(f) ~= "function" then return nil end
+  local ok, v, tok = pcall(f)
+  if not ok or type(v) ~= "number" or v < 0 then return nil end
+  if st.styleTok == tok then return 0 end
+  st.styleTok = tok
+  return v / 1000
+end
+-- Capped commands (BBS_CmdHit, [Bundle] CommandRevenge in bbskh2.ini: Ars Arcanum, Ars Solum, ...): one use of
+-- the command adds each hit's usual value until it reaches the command's total, the rest 0.
+local function cmdCap(st, cat)
+  if cat == COMMAND_CATEGORY_SHOOTLOCK then return nil end
+  local f = rawget(_G, "BBS_CmdHit")
+  if type(f) ~= "function" then return nil end
+  local ok, c, tok = pcall(f)
+  if not ok or type(c) ~= "number" or c < 0 then return nil end
+  if st.cmdTok ~= tok then st.cmdTok = tok; st.cmdSum = 0 end
+  return c / 1000
+end
+local function plainValue(st, kind, cat)
   local w = RV.weight
   if cat == COMMAND_CATEGORY_FINISH then return w.finish end
   if cat == COMMAND_CATEGORY_SHOOTLOCK then return w.shootlock end
@@ -370,6 +394,20 @@ local function hitValue(st, kind, cat)
   local v = w.default
   if kind == ATK_KIND_DMG_BLOW or kind == ATK_KIND_DMG_TOSS or kind == ATK_KIND_DMG_BEAT or kind == ATK_KIND_DMG_FLICK then
     v = v + w.launch
+  end
+  return v
+end
+local function hitValue(st, kind, cat)
+  local sv = styleValue(st, cat)
+  if sv ~= nil then return sv end
+  local cap = cmdCap(st, cat)
+  local v = plainValue(st, kind, cat)
+  if cap ~= nil then
+    local left = cap - (st.cmdSum or 0)
+    if v > left then v = left end
+    if v < 0 then v = 0 end
+    st.cmdSum = (st.cmdSum or 0) + v
+    if v == 0 or st.cmdSum >= cap then rlog("command use", st.cmdTok, "at its cap", cap, "- this hit adds", v) end
   end
   return v
 end

@@ -254,14 +254,50 @@ static void t_fx(void) {
     c = use_go(plate[0]); frame();
     CHECK(c && FOCUS == 80 && *test_burn() == 1, "used in the charge: Focus %.0f, still charging", FOCUS);
     CHECK(use_go(plate[1]) == NULL, "Fire refused in the charge");
+    /* AllCost (Ars Solum 6e, Ars Arcanum 6f): the whole Focus gauge under Focus Exchange, all remaining SP without */
+    {   extern void test_all_list(const char *s); extern int test_fx_ready(int id); extern void test_fx_spend(int id);
+        test_all_list("6e, 6f");
+        const char *d = test_desc(0x6f, "Ars Arcanum text.");
+        CHECK(d && strstr(d, "FP All"), "Ars Arcanum with Focus Exchange: %s", d ? d : "-");
+        FOCUS = 99; CHECK(mp_fx(0x6f) && !test_fx_ready(0x6f), "Focus 99: Ars Arcanum not ready (it needs the whole gauge)");
+        FOCUS = 100; CHECK(test_fx_ready(0x6f) && test_fx_ready(0x6e), "Focus full: Ars Arcanum and Ars Solum ready");
+        test_fx_spend(0x6f); CHECK(FOCUS == 0, "Ars Arcanum empties the gauge (%.0f)", FOCUS);
+        CHECK(!mp_would_burn(0x6f), "under Focus Exchange: no SP charge to warn of");
+        FOCUS = 80; }
     /* the game's Focus gauge switched off: SP as usual */
     *(u32*)(gauge + 0x84) |= 0x100000;
     CHECK(!mp_fx(0x65) && !mp_fx_any(cmd), "Focus gauge off: no Focus Exchange");
     *(u32*)(gauge + 0x84) &= ~0x100000u;
+    /* hits: the game's flat 2 Focus per hit (2319ae -> 208290, pending gain gauge+0x6c) */
+    {   extern void test_fx_hit(u8 *g, int n); extern int *test_fx_hit_focus(void);
+        u8 *s0 = RVA(0x2316ce); s32 rel; memcpy(&rel, s0 + 1, 4);
+        CHECK(s0[0] == 0xe8 && (u8*)(s0 + 5 + rel) != RVA(0x207fb0), "the hit's Focus call is hooked");
+        #define PEND (*(float*)(gauge + 0x6c))
+        #define RUN(id) (*(u16*)(pl + 0x312) = (id))
+        CHECK(*test_fx_hit_focus() == 0, "FocusExchangeHitFocus=0 by default");
+        PEND = 0; RUN(0x65); test_fx_hit(gauge, 2);
+        CHECK(PEND == 0, "a hit of Strike Raid (physical): no Focus (%.0f)", PEND);
+        RUN(0x83); test_fx_hit(gauge, 2);
+        CHECK(PEND == 2, "a hit of Fire (magic): +2 (%.0f)", PEND);
+        RUN(0); test_fx_hit(gauge, 2);
+        CHECK(PEND == 4, "a hit of the Attack combo (no deck command): +2 (%.0f)", PEND);
+        RUN(0x65); *(u32*)(gauge + 0x84) |= 0x100000; test_fx_hit(gauge, 2); *(u32*)(gauge + 0x84) &= ~0x100000u;
+        CHECK(PEND == 6, "Focus gauge off: the physical hit gives Focus (%.0f)", PEND);
+        *test_fx_hit_focus() = 1; test_fx_hit(gauge, 2); *test_fx_hit_focus() = 0;
+        CHECK(PEND == 8, "FocusExchangeHitFocus=1: the physical hit gives Focus (%.0f)", PEND);
+        test_fx_set(0); test_fx_hit(gauge, 2); test_fx_set(1);
+        CHECK(PEND == 10, "Focus Exchange off: the physical hit gives Focus (%.0f)", PEND);
+        RUN(0); PEND = 0;
+        #undef PEND
+        #undef RUN
+    }
     /* switched off again: SP */
     test_fx_set(0); for (int i = 0; i < 1600; i++) frame();
     CHECK(*test_burn() == 0 && !(FLG(0) & 2) && !(FLG(2) & 2), "off, after the charge: every plate ready");
     c = use_go(plate[0]); CHECK(c && FOCUS == 80 && *test_mp() == 90, "off: SP again (SP %.0f, Focus %.0f)", *test_mp(), FOCUS);
+    {   const char *d = test_desc(0x6f, "Ars Arcanum text.");
+        CHECK(d && strstr(d, "SP All"), "Ars Arcanum without Focus Exchange: %s", d ? d : "-");
+        CHECK(mp_would_burn(0x6f) && mp_would_burn(0x6e), "without Focus Exchange: Ars Arcanum / Ars Solum use all remaining SP, like a cure"); }
     #undef FOCUS
     printf("t_fx done\n");
 }
@@ -547,11 +583,12 @@ static void t_ether(void) {
       *test_rebalance() = 1; *test_mp() = 100; *test_burn() = 0;
       CHECK(mp_cost(0xaf) == 50 && mp_cost(0xaa) == 50 && mp_cost(0x7c) == 50 && mp_cost(0x63) == 50 && mp_cost(0x70) == 50 && mp_cost(0x6f) == 50, "Rebalanced: Meteor, Firaga Burst, Salvation, Chaos Blade, Time Splicer, Ars Arcanum 50");
       CHECK(mp_cost(0xad) == 45 && mp_cost(0x98) == 45 && mp_cost(0x97) == 40 && mp_cost(0x96) == 35 && mp_cost(0x80) == 35, "Quake / Seeker Mine 45, Mine Square 40, Mine Shield / Geo Impact 35");
-      CHECK(mp_cost(0x62) == 30 && mp_cost(0x68) == 30 && mp_cost(0x81) == 30 && mp_cost(0x89) == 30 && mp_cost(0xa5) == 30 && mp_cost(0xa8) == 30, "30: Sonic Blade, Spark Raid, Sacrifice, Crawling Fire, Warp, Glacier");
-      CHECK(mp_cost(0x88) == 25 && mp_cost(0x8d) == 25 && mp_cost(0x7f) == 25 && mp_cost(0x7b) == 25 && mp_cost(0x5c) == 20 && mp_cost(0x6a) == 30 && mp_cost(0x6b) == 30 && mp_cost(0x6c) == 30, "25 Triples / magnets, 20 Blitz, 30 the three Surges");
-      CHECK(mp_cost(0x6e) == 45 && mp_cost(0xb0) == 35 && mp_cost(0x79) == 35 && mp_cost(0x5e) == 35 && mp_cost(0x5d) == 35 && mp_cost(0xab) == 30
+      CHECK(mp_cost(0x62) == 50 && mp_cost(0x68) == 30 && mp_cost(0x81) == 30 && mp_cost(0x89) == 30 && mp_cost(0xa5) == 30 && mp_cost(0xa8) == 30, "Sonic Blade 50; 30: Spark Raid, Sacrifice, Crawling Fire, Warp, Glacier");
+      CHECK(mp_cost(0x88) == 25 && mp_cost(0x8d) == 25 && mp_cost(0x7f) == 25 && mp_cost(0x7b) == 25 && mp_cost(0x5c) == 20 && mp_cost(0x6a) == 45 && mp_cost(0x6b) == 45 && mp_cost(0x6c) == 45, "25 Triples / magnets, 20 Blitz, 45 the three Surges");
+      CHECK(mp_cost(0x87) == 25 && mp_cost(0xde) == 70 && mp_cost(0xb0) == 50 && mp_cost(0x7d) == 30 && mp_cost(0x6d) == 30 && mp_cost(0xe6) == 25 && mp_cost(0xa9) == 30, "Fission Firaga 25, Voltage Stack 70, Transcendence 50, Windcutter 30, Aerial Slam 30, Enchanted Step 25, Ice Barrage 30");
+      CHECK(mp_cost(0x6e) == 45 && mp_cost(0x79) == 40 && mp_cost(0x5e) == 35 && mp_cost(0x5d) == 40 && mp_cost(0xab) == 30
             && mp_cost(0x7a) == 25 && mp_cost(0x64) == 25 && mp_cost(0x61) == 25 && mp_cost(0xb1) == 10 && mp_cost(0x82) == 20,
-            "by price: Ars Solum 45; Transcendence, Tornado Strike, Meteor Crash, Magic Hour 35; Raging Storm 30; Brutal Blast, Zantetsuken, Dark Haze 25; Mini 10, Break Time 20 kept");
+            "by price: Ars Solum 45; Tornado Strike, Magic Hour 40; Meteor Crash 35; Raging Storm 30; Brutal Blast, Zantetsuken, Dark Haze 25; Mini 10, Break Time 20 kept");
       CHECK(mp_cost(0xa7) == 25 && mp_cost(0xac) == 50 && mp_cost(0x85) == 20 && mp_cost(0x83) == 10, "unchanged: Deep Freeze 25, Mega Flare 50, Firaga 20, Fire 10");
       CHECK(mp_would_burn(0xa6) == 1 && mp_would_burn(0xaf) == 0, "Faith uses all remaining SP like the cures; Meteor does not");
       mp_cost_overrides()[0xa6] = 40; mp_cost_overrides()[0xaf] = 33;
@@ -560,7 +597,7 @@ static void t_ether(void) {
     /* the commands only D-Link decks have: by class, as the game costs ordinary commands; their two heals as Cure */
     { extern int *test_dlink_cost(void); extern s16 *mp_cost_overrides(void); extern int mp_would_burn(int id);
       static const struct { int id, cost; const char *name; } dl[] = {
-          { 0xe4, 15, "Holy" }, { 0xe5, 10, "WishTurn" }, { 0xe6, 15, "FairyStep" }, { 0xe7, 15, "WishShot" }, { 0xe8, 30, "FairyCure" },
+          { 0xe4, 15, "Holy" }, { 0xe5, 10, "WishTurn" }, { 0xe6, 25, "FairyStep" }, { 0xe7, 15, "WishShot" }, { 0xe8, 30, "FairyCure" },
           { 0xe9, 30, "Doc" }, { 0xea, 15, "Grumpy" }, { 0xeb, 15, "Sneezy" }, { 0xec, 10, "Happy" }, { 0xed, 15, "Sleepy" },
           { 0xee, 15, "Bashful" }, { 0xef, 20, "Dopey" }, { 0xf0, 20, "DarkAxis" }, { 0xf1, 20, "DarkSplicer" } };
       for (unsigned i = 0; i < sizeof dl / sizeof *dl; i++)
@@ -621,6 +658,308 @@ static const char *ctd_find(const u8 *file, u32 id) {
     const u32 *rec = (const u32*)(file + *(u32*)(file + 0x10));
     for (int i = 0, n = *(u16*)(file + 0xe); i < n; i++, rec += 3) if (rec[0] == id) return (const char*)file + rec[1];
     return NULL;
+}
+/* [Speed] ComboPlusOff: the combo length's Combo Plus / Air Combo Plus count (223a63 -> 221900) is 0 in the styles listed */
+static void t_comboplus(void) {
+    extern int test_cp_count(u8 *pl, int ability); extern void test_cp_list(const char *s);
+    static const u16 ids[] = { 0x5b, 0x83 };
+    world(2, ids);
+    u8 *s0 = RVA(0x223783); s32 rel; memcpy(&rel, s0 + 1, 4);
+    CHECK(s0[0] == 0xe8 && (u8*)(s0 + 5 + rel) != RVA(0x221620), "the combo length's ability call is hooked");
+    pl[0x4a3 + G(u8, 0x815900 + 0x1d3 * 0x18 + 7)] = 3;                 /* 3 x Combo Plus */
+    pl[0x4a3 + G(u8, 0x815900 + 0x1d4 * 0x18 + 7)] = 2;                 /* 2 x Air Combo Plus */
+    CHECK(FN(u8, 0x221620, u8*, u16)(pl, 0x1d3) == 3 && FN(u8, 0x221620, u8*, u16)(pl, 0x1d4) == 2, "3 Combo Plus, 2 Air Combo Plus installed");
+    static u16 rec[4]; static u8 plate1[0x80]; *(u16**)(plate1 + 0x58) = rec;
+    u8 *keep = *(u8**)(cmd + 0x1b8); int keeplv = *(int*)(cmd + 0x1a8);
+    *(u8**)(cmd + 0x1b8) = plate1;
+    *(int*)(cmd + 0x1a8) = 0; rec[0] = 0xf;
+    CHECK(test_cp_count(pl, 0x1d3) == 3, "base combo (level 0): Combo Plus counts (3)");
+    *(int*)(cmd + 0x1a8) = 1;
+    CHECK(test_cp_count(pl, 0x1d3) == 0 && test_cp_count(pl, 0x1d4) == 0, "Wingblade (f): neither counts");
+    rec[0] = 0xd; CHECK(test_cp_count(pl, 0x1d4) == 0, "Rhythm Mixer (d): Air Combo Plus does not count");
+    rec[0] = 0x6; CHECK(test_cp_count(pl, 0x1d3) == 3 && test_cp_count(pl, 0x1d4) == 2, "Diamond Dust (6): both count");
+    test_cp_list(""); rec[0] = 0xf; CHECK(test_cp_count(pl, 0x1d3) == 3, "ComboPlusOff empty: Wingblade counts them");
+    test_cp_list("f, 8, d, c, 4, e");
+    rec[0] = 0x4; CHECK(test_cp_count(pl, 0x1d3) == 0, "Fever Pitch (4) off; list parsed");
+    rec[0] = 0x10; CHECK(test_cp_count(pl, 0x1d3) == 3, "Frozen Fortune (10) counts");
+    u8 *m = G(u8*, 0x10f9f540), *lp = *(u8**)(m + 0x118);
+    *(u8**)(m + 0x118) = NULL; rec[0] = 0xf; CHECK(test_cp_count(pl, 0x1d3) == 3, "not the local player: as the game"); *(u8**)(m + 0x118) = lp;
+    *(u8**)(cmd + 0x1b8) = keep; *(int*)(cmd + 0x1a8) = keeplv;
+    pl[0x4a3 + G(u8, 0x815900 + 0x1d3 * 0x18 + 7)] = 0; pl[0x4a3 + G(u8, 0x815900 + 0x1d4 * 0x18 + 7)] = 0;
+    /* style steps for the revenge value: a new combo step (pl+0x5a2 changes) or a finisher = a new token */
+    {   extern void test_style_track(u8 *pl); extern int speed_style_hit(int *v1000, int *tok); extern void test_style_ini(const char *s);
+        int v, t1, t2, t3;
+        static u8 plate2[0x80]; static u16 rec2[4]; *(u16**)(plate2 + 0x58) = rec2; rec2[0] = 0xd;
+        u8 *keep2 = *(u8**)(cmd + 0x1b0 + 2 * 8); int keeplv2 = *(int*)(cmd + 0x1a8);
+        *(u8**)(cmd + 0x1b0 + 2 * 8) = plate2; *(int*)(cmd + 0x1a8) = 2;
+        test_style_ini("d:0.5"); { extern void test_style_steps(const char *s); test_style_steps(""); }
+        *(u16*)(pl + 0x304) = 0x10; *(s16*)(pl + 0x310) = 5; *(u16*)(pl + 0x5a2) = 1; test_style_track(pl);
+        CHECK(speed_style_hit(&v, &t1) && v == 500, "Rhythm Mixer, first step: 0.5 (%d)", v);
+        test_style_track(pl); speed_style_hit(&v, &t2);
+        CHECK(t2 == t1, "the same step later: the same token");
+        *(u16*)(pl + 0x5a2) = 2; test_style_track(pl); speed_style_hit(&v, &t2);
+        CHECK(v == 1000 && t2 != t1, "the next step: 1, a new token (%d)", v);
+        *(u16*)(pl + 0x304) = 1; test_style_track(pl); speed_style_hit(&v, &t3);
+        CHECK(t3 == t2, "standing after the step: its shots still that step");
+        {   int t4, t5;
+            *(u16*)(pl + 0x304) = 0x10; *(u16*)(pl + 0x5a2) = 1; test_style_track(pl); speed_style_hit(&v, &t4);
+            *(u16*)(pl + 0x304) = 0x1a; test_style_track(pl);                       /* a dodge */
+            *(u16*)(pl + 0x304) = 0x10; test_style_track(pl); speed_style_hit(&v, &t5);
+            CHECK(t5 != t4, "step 1, dodge, step 1 again: two steps, a new token");
+            test_style_track(pl); speed_style_hit(&v, &t4); CHECK(t4 == t5, "... and the same step after that");
+            *(u16*)(pl + 0x304) = 0x14; test_style_track(pl); speed_style_hit(&v, &t4);
+            *(u16*)(pl + 0x304) = 1; test_style_track(pl);
+            *(u16*)(pl + 0x304) = 0x14; test_style_track(pl); speed_style_hit(&v, &t5);
+            CHECK(t5 != t4, "a finisher, standing, a finisher again: two");
+            *(u16*)(pl + 0x304) = 0x10; *(u16*)(pl + 0x5a2) = 1; test_style_track(pl); speed_style_hit(&v, &t4);
+            *(u16*)(pl + 0x5a2) = 2; speed_style_hit(&v, &t5);                     /* before the player's update */
+            CHECK(t5 != t4, "a hit in the frame the next step starts, before the update: that step's count");
+            test_style_track(pl); speed_style_hit(&v, &t4); CHECK(t4 == t5, "... and the update keeps it");
+            *(u16*)(pl + 0x304) = 1; test_style_track(pl); speed_style_hit(&v, &t3);
+            *(u16*)(pl + 0x304) = 0x10; *(u16*)(pl + 0x5a2) = 2; test_style_track(pl); speed_style_hit(&v, &t2);
+            *(u16*)(pl + 0x304) = 1; test_style_track(pl); }
+        *(u16*)(pl + 0x304) = 0x14; test_style_track(pl); speed_style_hit(&v, &t3);
+        CHECK(v == 3000 && t3 != t2, "a finisher: 3, new token (%d)", v);
+        *(u16*)(pl + 0x304) = 0x11; test_style_track(pl);
+        CHECK(!speed_style_hit(&v, &t3), "a spell: no style hit");
+        {   extern void test_style_steps(const char *s);
+            test_style_steps("f:1.875"); rec2[0] = 0xf;
+            *(u16*)(pl + 0x304) = 0x10; *(u16*)(pl + 0x5a2) = 1; test_style_track(pl); speed_style_hit(&v, &t3);
+            int sum = v;
+            for (int k = 2; k <= 4; k++) { *(u16*)(pl + 0x5a2) = (u16)k; test_style_track(pl); speed_style_hit(&v, &t3); sum += v; }
+            CHECK(sum == 7500, "Wingblade (StyleStep f:1.875): its 4 steps add 7.5 (%d)", sum);
+            test_style_ini(""); test_style_steps("f:1.875, d:1.5"); rec2[0] = 0xd; sum = 0;
+            for (int k = 1; k <= 5; k++) { *(u16*)(pl + 0x5a2) = (u16)(k == 5 ? 0 : k); test_style_track(pl); speed_style_hit(&v, &t3); sum += v; }
+            CHECK(sum == 7500, "Rhythm Mixer (StyleStep d:1.5): its 5 steps add 7.5 (%d)", sum);
+            test_style_steps("f:1.875, d:1.5, 8:1.875"); rec2[0] = 0x8; sum = 0;
+            for (int k = 1; k <= 4; k++) { *(u16*)(pl + 0x5a2) = (u16)k; test_style_track(pl); speed_style_hit(&v, &t3); sum += v; }
+            CHECK(sum == 7500, "Cyclone (StyleStep 8:1.875): its 4 steps add 7.5 (%d)", sum);
+            test_style_steps("f:1.875, d:1.5, 8:1.875, 4:1.875"); rec2[0] = 0x4; sum = 0;
+            for (int k = 1; k <= 4; k++) { *(u16*)(pl + 0x5a2) = (u16)k; test_style_track(pl); speed_style_hit(&v, &t3); sum += v; }
+            CHECK(sum == 7500, "Fever Pitch (StyleStep 4:1.875): its 4 steps add 7.5 (%d)", sum);
+            test_style_steps("f:1.875, d:1.5, 8:1.875, 4:1.875, c:1.875"); rec2[0] = 0xc; sum = 0;
+            for (int k = 1; k <= 4; k++) { *(u16*)(pl + 0x5a2) = (u16)k; test_style_track(pl); speed_style_hit(&v, &t3); sum += v; }
+            CHECK(sum == 7500, "Ghost Drive (StyleStep c:1.875): its 4 steps add 7.5 (%d)", sum);
+            test_style_steps("e:1.875"); rec2[0] = 0xe; sum = 0;
+            for (int k = 1; k <= 4; k++) { *(u16*)(pl + 0x5a2) = (u16)k; test_style_track(pl); speed_style_hit(&v, &t3); sum += v; }
+            CHECK(sum == 7500, "Dark Impulse (StyleStep e:1.875): its 4 steps add 7.5 (%d)", sum);
+            test_style_steps(""); test_style_ini("10:0.5, 9:2.5, 2:2.5, 5:1.5, 6:1.5, 7:1.5, a:1.5, 3:1.5, b:1.5");
+            for (int st2 = 0; st2 < 2; st2++) {
+                rec2[0] = st2 ? 0x2 : 0x9;
+                for (int n = 3; n <= 6; n += 3) { sum = 0;
+                    for (int k = 1; k <= n; k++) { *(u16*)(pl + 0x5a2) = (u16)(k == n ? 0 : k); test_style_track(pl); speed_style_hit(&v, &t3); sum += v; }
+                    CHECK(sum == (n == 3 ? 4500 : 7500), "%s, %d steps (StyleFirstStep %x:2.5): %d", st2 ? "Critical Impact" : "Bladecharge", n, rec2[0], sum); } }
+            {   static const u8 one[] = { 0x5, 0x6, 0x7, 0xa, 0x3, 0xb };   /* Firestorm .. Rockbreaker: 4 / 7 steps */
+                static const char *nm[] = { "Firestorm", "Diamond Dust", "Thunderbolt", "Sky Climber", "Spellweaver", "Rockbreaker" };
+                for (int i = 0; i < 6; i++) { rec2[0] = one[i];
+                    for (int n = 4; n <= 7; n += 3) { sum = 0;
+                        for (int k = 1; k <= n; k++) { *(u16*)(pl + 0x5a2) = (u16)(k == n ? 0 : k); test_style_track(pl); speed_style_hit(&v, &t3); sum += v; }
+                        CHECK(sum == (n == 4 ? 4500 : 7500), "%s, %d steps (StyleFirstStep %x:1.5): %d", nm[i], n, one[i], sum); } } }
+            test_style_ini("d:0.5");
+            test_style_steps(""); }
+        *(int*)(cmd + 0x1a8) = 0; *(u16*)(pl + 0x304) = 0x10; *(u16*)(pl + 0x5a2) = 1; test_style_track(pl);
+        CHECK(!speed_style_hit(&v, &t3), "the base combo: no style hit");
+        *(u8**)(cmd + 0x1b0 + 2 * 8) = keep2; *(int*)(cmd + 0x1a8) = keeplv2; *(u16*)(pl + 0x304) = 0; *(u16*)(pl + 0x5a2) = 0;
+        test_style_track(pl);
+    }
+    printf("t_comboplus done\n");
+}
+/* a deck command in a combo takes one step; the next attack carries on ([Speed] CommandCombo) */
+static void t_cmdcombo(void) {
+    extern void test_cb_frame(u8 *pl), test_cb_apply(u8 *pl), test_cb_set(int len, int air, float win, const char *ends);
+    extern int test_cb_pending(void);
+    static const u16 ids[] = { 0x5b, 0x83 };
+    world(2, ids);
+    u8 *s0 = RVA(0x229e53); s32 rel; memcpy(&rel, s0 + 1, 4);
+    CHECK(s0[0] == 0xe8 && (u8*)(s0 + 5 + rel) != RVA(0x2236d0), "the combo pick (22a133) is hooked");
+    u16 *st = (u16*)(pl + 0x304), *cnt = (u16*)(pl + 0x5a2), *prev = (u16*)(pl + 0x5a6), *cmdid = (u16*)(pl + 0x312);
+    s16 *part = (s16*)(pl + 0x310); float *dt = (float*)(pl + 0x20);
+    u16 k_st = *st, k_cnt = *cnt, k_prev = *prev, k_cmd = *cmdid; s16 k_part = *part; float k_dt = *dt;
+    u16 k_old = *(u16*)(pl + 0x316); u64 k_ent = *(u64*)(pl + 0x3b0);
+    *dt = 1.0f;
+    #define COMBO(n, p) (*st = 0x10, *part = 5, *cnt = (n), *prev = (p), test_cb_frame(pl))
+    #define CMD(s, id)  (*st = (s), *part = (s) == 0x10 ? 3 : 4, *cmdid = (id), test_cb_frame(pl))
+    #define IDLE()      (*st = 1, *part = 0, test_cb_frame(pl))
+    test_cb_set(7, 0, 1.0f, "92, 93, 94, 95, d3, d4, d5, e8, e9, a6");
+    COMBO(1, 0x21); COMBO(2, 0x22); CMD(0x11, 0x83); IDLE();
+    CHECK(test_cb_pending() == 3, "step 2 + Fire: Fire takes step 3 (%d)", test_cb_pending());
+    *cnt = 0; *prev = 0; test_cb_apply(pl);
+    CHECK(*cnt == 3 && *prev == 0x22 && !test_cb_pending(), "the next hit goes on from step 3, attack 22 before (%d, %x)", *cnt, *prev);
+    COMBO(4, 0x23); CMD(0x10, 0x6a); CMD(0x11, 0x87); IDLE();
+    CHECK(test_cb_pending() == 6, "step 4, Fire Surge, a spell: 6 (%d)", test_cb_pending());
+    {   /* the same command chained into itself (command cancel): one state, one id - the game's command start (21f9b0) is
+           what shows it started again */
+        void (MSABI *start)(u8 *, u32) = (void (MSABI *)(u8 *, u32))RVA(0x21f6d0);
+        #define AGAIN(id) (start(pl, (id)), test_cb_frame(pl))
+        test_cb_set(4, 0, 1.0f, NULL);
+        COMBO(1, 0x21); start(pl, 0x83); CMD(0x11, 0x83); test_cb_frame(pl);
+        CHECK(test_cb_pending() == 2, "step 1 + Fire: step 2 of 4 (%d)", test_cb_pending());
+        AGAIN(0x83);
+        CHECK(test_cb_pending() == 3, "Fire again, chained into itself: step 3 (%d)", test_cb_pending());
+        test_cb_frame(pl); test_cb_frame(pl);
+        CHECK(test_cb_pending() == 3, "... still step 3 while that Fire runs (%d)", test_cb_pending());
+        AGAIN(0x83);
+        CHECK(!test_cb_pending(), "Fire a third time: it took the closing step (4 of 4), the combo ends");
+        test_cb_set(7, 0, 1.0f, NULL);
+        COMBO(2, 0x22); start(pl, 0x5b); CMD(0x10, 0x5b); AGAIN(0x5b); AGAIN(0x5b); IDLE();
+        CHECK(test_cb_pending() == 5, "step 2 + the same deck command three times: step 5 (%d)", test_cb_pending());
+        *cnt = 0; test_cb_apply(pl);
+        CHECK(*cnt == 5, "the next hit goes on from step 5 (%d)", *cnt);
+        #undef AGAIN
+    }
+    test_cb_set(7, 0, 1.0f, NULL);
+    COMBO(5, 0x24); CMD(0x11, 0x83); IDLE();
+    CHECK(test_cb_pending() == 6, "step 5 + a spell: 6 of 7 (%d)", test_cb_pending());
+    test_cb_set(7, 0, 1.0f, NULL);
+    COMBO(6, 0x25); CMD(0x11, 0x83); IDLE();
+    CHECK(!test_cb_pending(), "step 6 + a spell: it took the closing step, the combo ends");
+    CHECK(*cnt == 0, "... and the game's own counter is cleared, so an attack straight out of the spell starts a new combo (%d)", *cnt);
+    test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x22); CMD(0x11, 0x83);
+    CHECK(*cnt == 0 && test_cb_pending() == 3, "a command taking step 3: the game's counter is ours until the pick (%d)", *cnt);
+    test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x22); CMD(0x11, 0x92);
+    CHECK(*cnt == 0, "Cure in a combo: the game's counter is cleared (%d)", *cnt);
+    COMBO(0, 0x26); CMD(0x11, 0x83); IDLE();
+    CHECK(!test_cb_pending(), "the closing hit played (counter 0): a command after it carries nothing");
+    static const u16 cures[] = { 0x92, 0x93, 0x94, 0x95, 0xd3, 0xd4, 0xd5, 0xe8, 0xe9, 0xa6 };
+    int kept = 0;
+    for (unsigned i = 0; i < sizeof cures / sizeof *cures; i++) { test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x22); CMD(0x11, cures[i]); IDLE(); kept += test_cb_pending() != 0; }
+    CHECK(!kept, "Cure, Cura, Curaga, Esuna, the Group cures, the D-Link heals and Faith end the combo (%d kept)", kept);
+    test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x22); *st = 0x12; *part = 0; *cmdid = 0x30; test_cb_frame(pl); IDLE();
+    CHECK(!test_cb_pending(), "an item (state 12): the combo ends");
+    CHECK(*cnt == 0, "... and the game's own counter is cleared (%d)", *cnt);
+    test_cb_set(7, 0, 1.0f, NULL); COMBO(3, 0x23); *st = 0x12; *part = 0; *cmdid = 0xc5; test_cb_frame(pl);
+    CHECK(*cnt == 0, "an ice cream (c5) at step 3: the game's counter is cleared (%d)", *cnt);
+    test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x22); CMD(0x11, 0x83); IDLE(); *st = 0x15; test_cb_frame(pl);
+    CHECK(!test_cb_pending(), "a dodge after the command: dropped");
+    test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x22); CMD(0x11, 0x83);
+    for (int i = 0; i < 59; i++) IDLE();
+    CHECK(test_cb_pending() == 3, "59 frames standing after it: still noted");
+    IDLE(); IDLE();
+    CHECK(!test_cb_pending(), "past 1 s without an attack: dropped");
+    {   test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x22); CMD(0x11, 0x83); IDLE();
+        extern void test_cb_air(int air); test_cb_air(1); IDLE();
+        CHECK(!test_cb_pending(), "a ground combo, then in the air: dropped"); test_cb_air(0); }
+    {   extern void test_cb_air(int air);
+        test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x22); CMD(0x11, 0x83); test_cb_air(1); test_cb_frame(pl); IDLE();
+        CHECK(test_cb_pending() == 3, "a ground command that takes you up: the step goes with it (%d)", test_cb_pending());
+        *cnt = 0; test_cb_apply(pl);
+        CHECK(*cnt == 3, "... and the attack in the air goes on from step 3 (%d)", *cnt);
+        test_cb_set(7, 1, 1.0f, NULL); COMBO(2, 0x22); CMD(0x10, 0x5b); test_cb_air(0); test_cb_frame(pl); *cnt = 0; test_cb_apply(pl);
+        CHECK(*cnt == 3, "an air command that lands you, the attack straight out of it on the ground: step 3 (%d)", *cnt);
+        test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x22); CMD(0x11, 0x83); IDLE(); test_cb_air(1); IDLE();
+        CHECK(!test_cb_pending(), "a ground command, then a jump after it: dropped");
+        test_cb_air(0); }
+    test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x22); for (int i = 0; i < 13; i++) IDLE(); CMD(0x11, 0x83); IDLE();
+    CHECK(!test_cb_pending(), "a combo let go of (13 frames standing), then a command: no carry");
+    {   /* the window runs from the moment the command can be left (here: its animation over), even while its state runs on */
+        u8 mot[16] = {0}; u8 *k_mot = *(u8**)(pl + 0x78); *(u8**)(pl + 0x78) = mot;
+        test_cb_set(7, 0, 0.25f, NULL); COMBO(2, 0x22); CMD(0x11, 0x83);
+        for (int i = 0; i < 40; i++) test_cb_frame(pl);
+        CHECK(test_cb_pending() == 3, "40 frames into the spell (not over yet): still noted (%d)", test_cb_pending());
+        mot[8] = 1;
+        for (int i = 0; i < 14; i++) test_cb_frame(pl);
+        CHECK(test_cb_pending() == 3, "14 frames after it could be left, still in its state: noted (%d)", test_cb_pending());
+        test_cb_frame(pl); test_cb_frame(pl);
+        CHECK(!test_cb_pending(), "16 frames (past 0.25 s) after it could be left, still in its state: dropped");
+        mot[8] = 0; test_cb_set(7, 0, 0.25f, NULL); COMBO(2, 0x22); CMD(0x11, 0x83); test_cb_frame(pl); mot[8] = 1;
+        for (int i = 0; i < 10; i++) test_cb_frame(pl);
+        mot[8] = 0; for (int i = 0; i < 6; i++) IDLE();
+        CHECK(!test_cb_pending(), "10 frames free in the spell + 6 standing: the window ran on, dropped");
+        *(u8**)(pl + 0x78) = k_mot; }
+    /* the attack's state seen before the game picked its step (counter still 0): the step is kept for the pick */
+    test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x22); CMD(0x11, 0x83); IDLE(); COMBO(0, 0);
+    CHECK(test_cb_pending() == 3, "an attack seen before its step was picked: still noted (%d)", test_cb_pending());
+    test_cb_apply(pl);
+    CHECK(*cnt == 3, "... and the pick goes on from step 3 (%d)", *cnt);
+    test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x22); CMD(0x11, 0x83); IDLE(); COMBO(1, 0);
+    CHECK(!test_cb_pending(), "an attack that started at step 1 without the hook: dropped");
+    {   /* the command takes the place of its step's attack: the game's own pick (2239b0) on a combo table whose entries
+           want the step and the attack before (as Rhythm Mixer's) */
+        extern void test_cb_rep(int rep);
+        static u8 tb[0x14 * 8];
+        memset(tb, 0, sizeof tb);
+        #define ENT(i, res, n, t1, v1, t2, v2) (tb[(i)*0x14] = 1, tb[(i)*0x14+1] = (n), *(s16*)(tb+(i)*0x14+2) = (res), \
+            *(s16*)(tb+(i)*0x14+4) = (t1), *(s16*)(tb+(i)*0x14+6) = (v1), *(s16*)(tb+(i)*0x14+8) = (t2), *(s16*)(tb+(i)*0x14+10) = (v2))
+        ENT(0, 0x40, 1, 9, 1, 0, 0);
+        ENT(1, 0x41, 2, 9, 2, 2, 0x40);
+        ENT(2, 0x42, 2, 9, 3, 2, 0x41);
+        ENT(3, 0x43, 2, 9, 4, 2, 0x42);
+        ENT(4, 0x40, 1, 0, 0, 0, 0);
+        tb[5 * 0x14] = 0xff;
+        #undef ENT
+        u8 *k_tb = *(u8**)(pl + 0x5c0); *(u8**)(pl + 0x5c0) = tb;
+        u8 *kc = *(u8**)(pl + 0x390); u16 k188 = *(u16*)(kc + 0x188); *(u16*)(kc + 0x188) = 0;
+        u8 *blen = RVA(0x812083); u8 k_blen = *blen; *blen = 7;                          /* the keyblade's combo: 7 (1ce2f0) */
+        static u8 ph[0x200]; u8 *k_ph = *(u8**)(pl + 0x80); *(u8**)(pl + 0x80) = ph; *(u32*)(ph + 0x170) = 0x10000;   /* on the ground (264a10) */
+        u16 *nw = (u16*)(pl + 0x5a4);
+        test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x41); CMD(0x11, 0x83); IDLE();
+        test_cb_rep(-1); *cnt = 0; test_cb_apply(pl); test_cb_rep(0);
+        CHECK(*cnt == 3 && *prev == 0x42, "step 2 + Fire: Fire took the place of attack 42, the next one goes on from it (%d, %x)", *cnt, *prev);
+        int got = ((int (MSABI *)(u8 *, int))RVA(0x2236d0))(pl, 1);
+        CHECK(got == 0x43 && *nw == 0x43 && *cnt == 4, "... and the game's pick plays step 4, attack 43 (%x, counter %d)", got, *cnt);
+        /* as Rhythm Mixer: the entries want the step and the record before (pl+0x5aa, type 8); the command's own record
+           is there by the time the next attack is picked */
+        u16 *rec = (u16*)(pl + 0x5aa); u16 k_rec = *rec;
+        #define ENT8(i, res, st, rc) (tb[(i)*0x14] = 1, tb[(i)*0x14+1] = 2, *(s16*)(tb+(i)*0x14+2) = (res), \
+            *(s16*)(tb+(i)*0x14+4) = 9, *(s16*)(tb+(i)*0x14+6) = (st), *(s16*)(tb+(i)*0x14+8) = 8, *(s16*)(tb+(i)*0x14+10) = (rc))
+        memset(tb, 0, sizeof tb);
+        ENT8(0, 0x41, 2, 0x40); ENT8(1, 0x42, 3, 0x41); ENT8(2, 0x43, 4, 0x42); ENT8(3, 0x44, 5, 0x43);
+        tb[4 * 0x14] = 1; tb[4 * 0x14 + 1] = 1; *(s16*)(tb + 4 * 0x14 + 2) = 0x40;   /* else: the first attack */
+        tb[5 * 0x14] = 0xff;
+        #undef ENT8
+        test_cb_set(7, 0, 1.0f, NULL); *rec = 0x41; COMBO(2, 0x41); *rec = 0x2a0; CMD(0x11, 0x83); IDLE();
+        test_cb_rep(-1); *cnt = 0; test_cb_apply(pl); test_cb_rep(0);
+        CHECK(*cnt == 3 && *prev == 0x42 && *rec == 0x42, "record chain: Fire took attack 42's place (%d, %x, record %x)", *cnt, *prev, *rec);
+        got = ((int (MSABI *)(u8 *, int))RVA(0x2236d0))(pl, 1);
+        CHECK(got == 0x43, "... and the pick plays 43, not the first attack (%x)", got);
+        /* two commands in a row: each takes a step - the attacks of both are worked out */
+        test_cb_set(7, 0, 1.0f, NULL); *rec = 0x41; COMBO(2, 0x41); *rec = 0x2a0; CMD(0x11, 0x83); IDLE(); CMD(0x10, 0x5b); IDLE();
+        test_cb_rep(-1); *cnt = 0; test_cb_apply(pl); test_cb_rep(0);
+        CHECK(*cnt == 4 && *prev == 0x43 && *rec == 0x43, "step 2, Fire, Quick Blitz: they took 42 and 43, on from 43 (%d, %x, %x)", *cnt, *prev, *rec);
+        got = ((int (MSABI *)(u8 *, int))RVA(0x2236d0))(pl, 1);
+        CHECK(got == 0x44, "... the pick plays 44 (%x)", got);
+        *rec = k_rec;
+        *(u8**)(pl + 0x5c0) = k_tb; *(u8**)(pl + 0x80) = k_ph; *blen = k_blen; *(u16*)(kc + 0x188) = k188;
+    }
+    test_cb_set(7, 0, 1.0f, NULL); COMBO(2, 0x22); CMD(0x11, 0x83); IDLE(); *cnt = 2; test_cb_apply(pl);
+    CHECK(*cnt == 2 && !test_cb_pending(), "the game's own combo still running: left alone");
+    {   extern void test_mv_frame(u8 *pl, int on);
+        COMBO(2, 0x22); *st = 0x15; *part = 3; test_mv_frame(pl, 1);
+        CHECK(*cnt == 0, "a dodge roll at step 2 ends the combo (counter %d)", *cnt);
+        COMBO(3, 0x23); *st = 0x16; *part = 0; test_mv_frame(pl, 1);
+        CHECK(*cnt == 0, "a guard at step 3 ends the combo");
+        COMBO(2, 0x22); *st = 0x15; test_mv_frame(pl, 0);
+        CHECK(*cnt == 2, "MovementEndsCombo=0: the counter is left as the game has it");
+        COMBO(2, 0x22); *st = 0x11; *part = 4; test_mv_frame(pl, 1);
+        CHECK(*cnt == 2, "a spell does not touch the counter"); }
+    {   /* commands with a revenge cap per use (CommandRevenge): one use = the command's state without a break */
+        extern int speed_cmd_hit(int *cap1000, int *tok); extern void test_cr_track(u8 *pl); extern void test_cmd_caps(const char *s);
+        int cap = 0, t1 = 0, t2 = 0, t3 = 0;
+        test_cmd_caps("6e:6, 6f:6, 70:6, 7a:6, 7b:6, 7d:6, 7e:6");
+        *st = 0x10; *part = 3; *cmdid = 0x6f; test_cr_track(pl);
+        CHECK(speed_cmd_hit(&cap, &t1) && cap == 6000, "Ars Arcanum: a hit of a capped command, at most 6 (%d)", cap);
+        test_cr_track(pl); test_cr_track(pl);
+        CHECK(speed_cmd_hit(&cap, &t2) && t2 == t1, "... its next press, still in the command: the same use");
+        *st = 1; *part = 0; test_cr_track(pl);
+        CHECK(!speed_cmd_hit(&cap, &t3), "standing: no capped command");
+        *st = 0x10; *part = 3; test_cr_track(pl);
+        CHECK(speed_cmd_hit(&cap, &t3) && t3 != t1, "Ars Arcanum again after it: a new use");
+        *part = 5; *cmdid = 1; test_cr_track(pl);
+        CHECK(!speed_cmd_hit(&cap, &t3), "the combo: no capped command");
+        *part = 3; *cmdid = 0x5b; test_cr_track(pl);
+        CHECK(!speed_cmd_hit(&cap, &t3), "Quick Blitz (not on the list): no cap");
+        *cmdid = 0x70; test_cr_track(pl);
+        CHECK(speed_cmd_hit(&cap, &t3) && cap == 6000, "Time Splicer: at most 6");
+        *cmdid = 0x7e; test_cr_track(pl);
+        CHECK(speed_cmd_hit(&cap, &t3) && cap == 6000, "Limit Storm: at most 6");
+        *st = 1; *part = 0; test_cr_track(pl); }
+    #undef COMBO
+    #undef CMD
+    #undef IDLE
+    test_cb_set(0, -1, 0.25f, "92, 93, 94, 95, d3, d4, d5, e8, e9, a6");
+    *st = k_st; *part = k_part; *cnt = k_cnt; *prev = k_prev; *cmdid = k_cmd; *dt = k_dt;
+    *(u16*)(pl + 0x316) = k_old; *(u64*)(pl + 0x3b0) = k_ent;
+    printf("t_cmdcombo done\n");
 }
 static void t_haste(void) {
     static const u16 ids[] = { 0x5b, 0x83, 0x92 };
@@ -2161,7 +2500,7 @@ static void t_bundle(void) {
             for (u32 k = 0; k < rs; k++) if (g_base[va + k] != d[ro + k]) diff++;
         }
         printf("  code bytes differing from the original exe: %ld (our own hooks)\n", diff);
-        CHECK(diff > 0 && diff < 450, "only our hook sites differ");
+        CHECK(diff > 0 && diff < 500, "only our hook sites differ");      /* 465 with the debug-only hit log */
         { int clear = 1; for (int k = 0; k < 349; k++) clear &= *(u8*)RVA(0x631340 + k) == 0;      /* Epic: the routine's cave */
           CHECK(clear, "the old Combo Flow routines are not installed (speed.c has the walk-out)"); }
         CHECK(*(u8*)RVA(0x228edf) == 0xe9 && *(u8*)RVA(0x267f7f) == 0xe9 && *(u8*)RVA(0x267faa) == 0xe9, "its three sites carry our hooks");
@@ -2342,7 +2681,7 @@ static void t_desc(void) {
     CHECK(t && strstr(t, "live. " GREEN "SP "), "three lines: the cost stays on the third");
     /* colour codes and icons in the text: "(Uses two slots.)" is yellow in the original */
     t = test_desc(0xb0, "Create an anti-gravity field no enemy can\nescape, then deal damage by sending them\nhurtling in all directions. \xf9Y(Uses two slots.)");
-    CHECK(t && strstr(t, "slots.) " GREEN "SP 35" BACK), "after the yellow note (Transcendence 35): %s", t ? strrchr(t, '\n') + 1 : "-");
+    CHECK(t && strstr(t, "slots.) " GREEN "SP 50" BACK), "after the yellow note (Transcendence 50): %s", t ? strrchr(t, '\n') + 1 : "-");
     t = test_desc(0x83, "Punish faraway enemies with a charging attack.");    /* 52 with its cost: off the box (2026-10-29) */
     CHECK(t && strstr(t, "attack.\n" GREEN "SP "), "52 characters with the cost: on a second line (%s)", t ? t : "-");
     t = test_desc(0x83, "Fire. \n"); CHECK(t && !strcmp(t, "Fire. " GREEN "SP 10" BACK), "trailing blanks are dropped");
@@ -3714,6 +4053,8 @@ int main(int argc, char **argv) {
     bad |= run("t_orbse", t_orbse);
     bad |= run("t_orbtex", t_orbtex);
     bad |= run("t_ether", t_ether);
+    bad |= run("t_comboplus", t_comboplus);
+    bad |= run("t_cmdcombo", t_cmdcombo);
     bad |= run("t_haste", t_haste);
     bad |= run("t_rage", t_rage);
     bad |= run("t_link_end", t_link_end);

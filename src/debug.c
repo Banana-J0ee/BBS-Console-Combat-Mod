@@ -102,5 +102,6 @@ void dbg_start(void) {
     if (GetFileAttributesA(p) == INVALID_FILE_ATTRIBUTES) return;
     g_debug = 1;
     LOG("debug channel enabled");
+    { extern void mp_debug_hooks(void); mp_debug_hooks(); }
     CreateThread(NULL, 0, dbg_thread, NULL, 0, NULL);
 }
