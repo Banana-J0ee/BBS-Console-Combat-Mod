@@ -41,6 +41,22 @@ static float c_max_per_slot = 10.0f;   /* extra MP per command deck slot the cha
 static float c_max_per_level = 0.0f;   /* extra MP per level above 1 */
 static float c_cost_scale = 1.0f;      /* MP cost = command's reload seconds x this */
 static int   c_cure_all = 1;           /* Cure/Cura/Curaga and the Group cures use all remaining MP (KH2 rule) */
+/* [MP] AllCost: commands that use all remaining SP like the cures (whatever CureUsesAllMP says); under Focus
+   Exchange a physical one needs the whole Focus gauge (100) and empties it.  Ars Solum 6e, Ars Arcanum 6f. */
+static u16   g_all_id[16]; static int g_all_n;
+static void all_list(const char *s) {
+    g_all_n = 0;
+    while (s && *s && g_all_n < 16) {
+        while (*s == ' ' || *s == ',' || *s == '\t') s++;
+        if (!*s) break;
+        char *e; long v = strtol(s, &e, 16);
+        if (e == s) break;
+        if (v > 0 && v < 0x240) g_all_id[g_all_n++] = (u16)v;
+        s = e;
+    }
+}
+static int in_all(int id) { for (int i = 0; i < g_all_n; i++) if (g_all_id[i] == id) return 1; return 0; }
+void test_all_list(const char *s) { all_list(s); }
 static int   c_rebalance = 1;          /* the strongest commands cost by their strength (see k_rebalance) */
 static float c_charge_seconds = 25.0f; /* MP charge: seconds to recharge from empty (KH2: 50) */
 static float c_haste_bonus = 0.10f;    /* ... divided by 1 + this for every Magic Haste ("MP Haste") installed */
@@ -68,6 +84,7 @@ static int   c_link_in_burn = 1;       /* a D-Link can be started during MP char
 static int   c_dlink_cost = 1;         /* the commands only D-Link decks have cost by their class, their two cures as Cure (see base_cost) */
 static float c_save_seconds = 1.0f;    /* standing on a save point: seconds for a full bar / a full recharge (0 = off) */
 static int   c_retry_refill = 1;       /* Continue / Retry (any Game Over choice): the bar starts full again */
+static int   c_fx_hit_focus = 0;       /* Focus Exchange on: 0 = hits of a physical deck command give no Focus, 1 = as the game does */
 static int   c_retry_items = 2;        /* Continue / Retry in place: 2 = the deck's item slots back to their counts at the fight's start, 1 = restocked from the inventory */
 /* MP bar: right end and top edge in the game's screen units (480 x 272), thickness, length of the bar itself at
    100 MP, and the share of any extra MP that lengthens it */
@@ -214,6 +231,7 @@ static void load_ini(void) {
     c_max_per_level = ini_f("MP", "MaxPerLevel", c_max_per_level);
     c_cost_scale = ini_f("MP", "CostScale", c_cost_scale);
     c_cure_all = (int)ini_f("MP", "CureUsesAllMP", (float)c_cure_all);
+    { char b[256]; GetPrivateProfileStringA("MP", "AllCost", "6e, 6f", b, sizeof b, g_ini); all_list(b); }
     c_rebalance = (int)ini_f("MP", "Rebalanced", (float)c_rebalance);
     c_charge_seconds = ini_f("MP", "ChargeSeconds", c_charge_seconds);
     c_haste_bonus = ini_f("MP", "MPHasteBonus", c_haste_bonus);
@@ -248,6 +266,7 @@ static void load_ini(void) {
     c_save_seconds = ini_f("MP", "SavePointSeconds", c_save_seconds);
     c_retry_refill = (int)ini_f("MP", "RetryRefillsMP", (float)c_retry_refill);
     c_retry_items = (int)ini_f("MP", "RetryRefillsItems", (float)c_retry_items);
+    c_fx_hit_focus = (int)ini_f("Combat", "FocusExchangeHitFocus", (float)c_fx_hit_focus);
     c_tiered = (int)ini_f("MP", "TieredMagic", (float)c_tiered);
     c_dlink_cost = (int)ini_f("MP", "DLinkCostByClass", (float)c_dlink_cost);
     c_link_in_burn = (int)ini_f("MP", "DLinkDuringCharge", (float)c_link_in_burn);
@@ -323,22 +342,26 @@ static s16 g_cost_over[CMD_MAX];        /* 0 = none */
    Deep Freeze (one 350 hit) stays at 25, as asked.  2026-11-10, asked, by shop price against commands priced
    alike: the three Surges 30 (were 20, 15, 20), Ars Solum 45, Transcendence / Tornado Strike / Meteor Crash /
    Magic Hour 35, Raging Storm 30, Brutal Blast / Zantetsuken / Dark Haze 25 (were 25, 25, 25, 25, 25, 25, 20,
-   20, 15).  Mini and Break Time stay.
+   20, 15).  Mini and Break Time stay.  2026-11-29, asked: Sonic Blade 50 (was 30), the three Surges 45 (30),
+   Transcendence 50 (35), Fission Firaga 25 (20), Voltage Stack 70 (40); Windcutter 30 (20), Aerial Slam 30 (20), Enchanted Step 25 (15), Tornado Strike 40 (35), Ice Barrage 30 (25), Magic Hour 40 (35).
    [Cost] still overrides any of these. */
 #define FAITH 0xa6
 static const struct { u8 id, cost; } k_rebalance[] = {
     { 0x7c, 50 },  /* Salvation */        { 0xaf, 50 },  /* Meteor */           { 0xaa, 50 },  /* Firaga Burst */
     { 0x63, 50 },  /* Chaos Blade */      { 0x70, 50 },  /* Time Splicer */     { 0x6f, 50 },  /* Ars Arcanum */
     { 0xad, 45 },  /* Quake */            { 0x98, 45 },  /* Seeker Mine */      { 0x97, 40 },  /* Mine Square */
-    { 0x96, 35 },  /* Mine Shield */      { 0x80, 35 },  /* Geo Impact */       { 0x62, 30 },  /* Sonic Blade */
+    { 0x96, 35 },  /* Mine Shield */      { 0x80, 35 },  /* Geo Impact */       { 0x62, 50 },  /* Sonic Blade */
     { 0x68, 30 },  /* Spark Raid */       { 0x81, 30 },  /* Sacrifice */        { 0x89, 30 },  /* Crawling Fire */
     { 0xa5, 30 },  /* Warp */             { 0xa8, 30 },  /* Glacier */          { 0x88, 25 },  /* Triple Firaga */
     { 0x8d, 25 },  /* Triple Blizzaga */  { 0x7f, 25 },  /* Collision Magnet */ { 0x7b, 25 },  /* Magnet Spiral */
-    { 0x6a, 30 },  /* Fire Surge */       { 0x6b, 30 },  /* Barrier Surge */    { 0x6c, 30 },  /* Thunder Surge */
-    { 0x6e, 45 },  /* Ars Solum */        { 0xab, 30 },  /* Raging Storm */     { 0xb0, 35 },  /* Transcendence */
-    { 0x79, 35 },  /* Tornado Strike */   { 0x5e, 35 },  /* Meteor Crash */     { 0x5d, 35 },  /* Magic Hour */
+    { 0x6a, 45 },  /* Fire Surge */       { 0x6b, 45 },  /* Barrier Surge */    { 0x6c, 45 },  /* Thunder Surge */
+    { 0x6e, 45 },  /* Ars Solum */        { 0xab, 30 },  /* Raging Storm */     { 0xb0, 50 },  /* Transcendence */
+    { 0x79, 40 },  /* Tornado Strike */   { 0x5e, 35 },  /* Meteor Crash */     { 0x5d, 40 },  /* Magic Hour */
     { 0x7a, 25 },  /* Brutal Blast */     { 0x64, 25 },  /* Zantetsuken */      { 0x61, 25 },  /* Dark Haze */
     { 0x5c, 20 },  /* Blitz */
+    { 0x87, 25 },  /* Fission Firaga */   { 0xde, 70 },  /* Voltage Stack */   { 0x7d, 30 },  /* Windcutter */   { 0x6d, 30 },  /* Aerial Slam */
+    { 0xe6, 25 },  /* Enchanted Step (Cinderella's D-Link; by its class 15) */
+    { 0xa9, 30 },  /* Ice Barrage (by its tier 25) */   /* 2026-11-29, asked: with Sonic Blade 50, the Surges 45, Transcendence 50 */
     { FAITH, 50 }, /* Faith: all remaining SP under CureUsesAllMP */
 };
 static int rebalanced(int id) {
@@ -380,6 +403,7 @@ static int is_cure(int id) {
     if (id <= 0 || id >= CMD_MAX || g_cost_over[id] > 0) return 0;
     return (id >= 0x92 && id <= 0x94) || (id >= 0xd3 && id <= 0xd5) || (c_dlink_cost && is_dlink_cure(id)) || (c_rebalance && id == FAITH);
 }
+static int is_all(int id) { return (c_cure_all && is_cure(id)) || in_all(id); }   /* uses all remaining SP */
 
 /* would using this command now end in MP burn?  (what the menu marks) */
 s16 *mp_cost_overrides(void) { return g_cost_over; }
@@ -387,7 +411,7 @@ int *test_dlink_cost(void) { return &c_dlink_cost; }
 int *test_rebalance(void) { return &c_rebalance; }
 int mp_would_burn(int id) {
     if (g_burn || id <= 0 || id >= CMD_MAX || mp_fx(id)) return 0;     /* Focus Exchange: no MP charge to warn of */
-    if (c_cure_all && is_cure(id)) return 1;
+    if (is_all(id)) return 1;
     return g_mp - mp_cost(id) < 0.5f;
 }
 /* ---------------- MP cost in the command descriptions ----------------
@@ -417,17 +441,19 @@ int mp_fx(int id) {
     return g && !(*(u32*)(g + 0x84) & 0x100000);
 }
 static float fx_focus(void) { u8 *g = GAUGE; return g ? *(float*)(g + 0x68) : 0; }
-static int fx_ready(int id) { return fx_focus() + 0.001f >= mp_cost(id); }
+/* what a physical command needs in Focus: its cost, or the whole gauge (100, the game's MAX 6ec5b4) for AllCost */
+static float fx_need(int id) { return in_all(id) ? 100.0f : mp_cost(id); }
+static int fx_ready(int id) { return fx_focus() + 0.001f >= fx_need(id); }
 static float fx_progress(int id) {         /* the plate's fill: how far the Focus is towards the cost (100 = ready) */
     if (fx_ready(id)) return 100.0f;
-    float c = mp_cost(id), p = c > 0 ? fx_focus() * 100.0f / c : 0;
+    float c = fx_need(id), p = c > 0 ? fx_focus() * 100.0f / c : 0;
     return p > 99.0f ? 99.0f : p < 0 ? 0 : p;
 }
 /* the Focus gauge's own setter (20ad00) for the new value; it starts the shotlock "consume" display when asked for 0
    and keeps the MAX look and drops the pending gain on its own, so those three are handled here */
 static void fx_spend(int id) {
     u8 *g = GAUGE; if (!g) return;
-    float before = fx_focus(), v = before - mp_cost(id), pend = *(float*)(g + 0x6c);
+    float before = fx_focus(), v = in_all(id) ? 0.0f : before - mp_cost(id), pend = *(float*)(g + 0x6c);
     if (v < 0) v = 0;
     int h = *(int*)(g + 0x8c);
     *(u32*)(g + 0x84) &= ~0x10000u;                                 /* no longer MAX */
@@ -435,8 +461,58 @@ static void fx_spend(int id) {
     if (v > 0.01f) FN(void, 0x20ad00, u8*, float)(g, v);
     else { *(float*)(g + 0x68) = 0; if (h > 0) FN(int, 0x1a7d30, int, u16, float, int)(h, 0xde, 0.0f, 0); }
     *(float*)(g + 0x6c) = pend;
-    if (g_debug) LOG("focus exchange: command %x costs %.1f FP -> %.1f", id, mp_cost(id), *(float*)(g + 0x68));
+    if (g_debug) LOG("focus exchange: command %x costs %.1f FP -> %.1f", id, in_all(id) ? before : mp_cost(id), *(float*)(g + 0x68));
 }
+int test_fx_ready(int id) { return fx_ready(id); }
+void test_fx_spend(int id) { fx_spend(id); }
+/* Every hit the player lands goes through 231900 (the keyblade's hit [293e5a] and the hits of the shots and other
+   attacks: 21bb2e, 2d248c, 2d6432, 2fd68d, 2fd7af), which fills the style gauge and gives a flat 2 Focus per hit
+   [2319ae -> 208290, the Focus gauge's "pending gain += n"; the other gains - Focus orbs 25f66f, items 262640 /
+   2627a3, the damage-taken ability 23f194 - have their own calls].  So a physical command with many hits paid its
+   Focus back.  With Focus Exchange on (and the game's Focus gauge in use), a hit while the player runs a physical
+   deck command (pl+0x312, set by 21f9b0 at the start of every action) gives none; the base combo, magic, orbs and
+   items keep their Focus.  [Combat] FocusExchangeHitFocus=1 = as the game does. */
+#define FX_HIT_SITE 0x2319aeu
+#define FN_FOCUS_ADD 0x208290u
+static void MSABI fx_hit_hook(u8 *g, int n) {
+    u8 *pl = player();
+    int id = pl ? *(u16*)(pl + 0x312) : 0;
+    if (!c_fx_hit_focus && mp_fx(id)) { if (g_debug) LOG("focus exchange: hit of command %x - no Focus (%d)", id, n); return; }
+    FN(void, FN_FOCUS_ADD, u8*, int)(g, n);
+}
+void test_fx_hit(u8 *g, int n) { fx_hit_hook(g, n); }
+/* debug only: every hit the player lands, with its target.  231900 (cmd, power, target id, kind) is called once per
+   hit from the keyblade's hit handler [293e5a: r8 = the struck entity's +0x8c] and the hit code of shots and other
+   attacks; its six calls go through hit_log first when bbskh2_debug.txt is there.  For counting combos per enemy. */
+static const u32 k_hit_sites[] = { 0x21bb2e, 0x293e5a, 0x2d248c, 0x2d6432, 0x2fd68d, 0x2fd7af };
+#define FN_PLAYER_HIT 0x231900u
+static u64 MSABI hit_log(u8 *cmd, float power, u64 target, u32 kind) {
+    u8 *pl = player();
+    if (pl) {
+        u8 *m = MGR, *base = m ? *(u8**)(m + 0x128) : NULL, *rec = *(u8**)(pl + 0x5b8);
+        LOG("hit: target %llx level %d command %x record %ld state %x/%d", (unsigned long long)(u32)target,
+            cmd ? *(int*)(cmd + 0x1a8) : -1, *(u16*)(pl + 0x312), base && rec >= base ? (long)((rec - base) / 0x28) : -1L,
+            *(u16*)(pl + 0x304), *(s16*)(pl + 0x310));
+    }
+    return FN(u64, FN_PLAYER_HIT, u8*, float, u64, u32)(cmd, power, target, kind);
+}
+/* from dbg_start (debug.c), which runs after the install - g_debug is not set yet while mp installs its hooks */
+static int call_ok(u32 rva, u32 target);
+static u32 MSABI damage_hook(u8 *atk, u8 *hit);
+#define DMG_CALL 0x1f985au
+#define DMG_FN   0x1f9180u
+void mp_debug_hooks(void) {
+    int n = 0;
+    for (unsigned i = 0; i < sizeof k_hit_sites / sizeof *k_hit_sites; i++)
+        if (call_ok(k_hit_sites[i], FN_PLAYER_HIT) && hook_call(k_hit_sites[i], FN_PLAYER_HIT, hit_log, "debug: hit log")) n++;
+        else LOG("debug: hit log site %x does not match", k_hit_sites[i]);
+    LOG("debug: hit log, %d call sites", n);
+    if (!(c_berserk_pct > 0)) {                     /* the damage hook is Berserker's: put it in for the log alone */
+        if (call_ok(DMG_CALL, DMG_FN) && hook_call(DMG_CALL, DMG_FN, damage_hook, "debug: damage log")) LOG("debug: damage log on");
+        else LOG("debug: damage site does not match");
+    } else LOG("debug: damage log on (through the Berserker hook)");
+}
+int *test_fx_hit_focus(void) { return &c_fx_hit_focus; }
 static int plate_id(u8 *P) { u16 *k = P ? *(u16**)(P + 0x58) : NULL; return k ? k[0] : 0; }
 static int text_width(const u8 *p, const u8 *end) {        /* characters shown, roughly */
     int n = 0;
@@ -451,7 +527,8 @@ static const char *desc_with_cost(int id, const char *text) {
     if (!c_desc_cost || !text || !costs_mp(id)) return NULL;
     char cost[32]; float c = mp_cost(id);
     const char *unit = focusx_on() && fx_physical(id) ? "FP" : "SP";     /* Focus Exchange on: what it costs is Focus */
-    if (c_cure_all && is_cure(id)) snprintf(cost, sizeof cost, "SP All");
+    if (focusx_on() && fx_physical(id) && in_all(id)) snprintf(cost, sizeof cost, "FP All");
+    else if (is_all(id)) snprintf(cost, sizeof cost, "SP All");
     else if (c == (float)(int)c) snprintf(cost, sizeof cost, "%s %d", unit, (int)c);
     else snprintf(cost, sizeof cost, "%s %.1f", unit, c);
     size_t n = strlen(text);
@@ -508,7 +585,7 @@ static void burn_end(void)   { g_burn = 0; g_charge = 0; g_mp = g_mpmax; if (g_d
 
 static void mp_spend(int id) {
     float c = mp_cost(id);
-    if (c_cure_all && is_cure(id)) c = g_mp;
+    if (is_all(id)) c = g_mp;
     g_mp -= c;
     if (g_debug) LOG("mp: command %x costs %.1f -> %.1f / %.0f", id, c, g_mp < 0 ? 0 : g_mp, g_mpmax);
     if (g_mp < 0.5f) burn_start();
@@ -570,7 +647,12 @@ static void owe_frame(u8 *cmd) {
     owe_clear();
 }
 static void (MSABI *o_cmd_start)(u8 *pl, u32 id);
+/* every start of an action by the player, counted: the same command chained into itself through the command cancel
+   stays in its state with the same id, and this is the only sign it started again (speed.c cb_frame) */
+static u32 g_cmd_starts;
+u32 mp_cmd_starts(void) { return g_cmd_starts; }
 static void MSABI cmd_start_hook(u8 *pl, u32 id) {
+    if (pl && pl == player()) g_cmd_starts++;
     if (g_owe.id && pl && pl == player()) owe_pay((u16)id);
     o_cmd_start(pl, id);
 }
@@ -1140,8 +1222,6 @@ static int at_save_point(u8 *cmd) {
 #define AB_ATTACK_HASTE 0x1cf
 #define AB_MAGIC_HASTE  0x1d0
 #define AB_RELOAD_BOOST 0x1d9
-#define DMG_CALL 0x1f985au
-#define DMG_FN   0x1f9180u
 #define ENTITY_BY_ID 0x1d45c0u
 /* percent this attack's damage is raised by; 0 = not at all */
 static double berserk_pct(u8 *atk) {
@@ -1157,9 +1237,25 @@ static double berserk_pct(u8 *atk) {
 }
 /* The game works the damage out once (the critical hit is a dice roll in there) and drops the fraction.  The bonus
    is taken of that whole number and rounded UP, so it is never lost: 2 -> 3, 19 -> 20, 20 -> 21, 21 -> 23 at 5 %. */
+/* debug: the damage of each of the player's hits, with what it was worked out from (1401f9180) */
+static void dmg_log(u8 *atk, u8 *hit, u32 r) {
+    u8 *pl = player(); if (!pl || !atk || !hit) return;
+    u8 *e = FN(u8*, ENTITY_BY_ID, u32)(*(u32*)(atk + 0x94)); if (!e) return;
+    u8 *par = *(u8**)(e + 0x10);
+    if (!(e == pl || *(int*)(e + 0x28) == 1 || (par && (par == pl || *(int*)(par + 0x28) == 1)))) return;
+    u8 *m = MGR, *base = m ? *(u8**)(m + 0x128) : NULL, *rec = *(u8**)(pl + 0x5b8);
+    u8 *cmd = G(u8*, 0x10f9ed40);
+    LOG("damage: %u | power %d stat %d defence %d element %d x%.2f kind %x | attack command %x, player command %x "
+        "record %ld state %x/%d level %d step %d%s",
+        r, *(s16*)(atk + 0x84), *(s16*)(atk + 0x82), *(s16*)(hit + 0xac), *(s16*)(atk + 0x80), *(float*)(atk + 0x88),
+        *(u16*)(atk + 0x7e) & 0x7f, *(u16*)(atk + 0x8c), *(u16*)(pl + 0x312),
+        base && rec >= base ? (long)((rec - base) / 0x28) : -1L, *(u16*)(pl + 0x304), *(s16*)(pl + 0x310),
+        cmd ? *(int*)(cmd + 0x1a8) : -1, *(u16*)(pl + 0x5a2), e == pl ? "" : " (a shot)");
+}
 static u32 MSABI damage_hook(u8 *atk, u8 *hit) {
     double pct = berserk_pct(atk);
     u32 r = FN(u32, DMG_FN, u8*, u8*)(atk, hit);
+    if (g_debug) dmg_log(atk, hit, r);
     if (!(pct > 0) || r == 0 || r >= 0x7fff) return r;
     double add = ceil((double)r * pct / 100.0 - 1e-6);
     if (add < 1) add = 1;
@@ -1333,6 +1429,7 @@ int mod_install(void) {
     if (G(u64, VT_CTD_READY) != (u64)(g_base + FN_CTD_READY)) { LOG("message file vtable does not match"); bad++; }
     if (c_berserk_pct > 0 && !call_ok(DMG_CALL, DMG_FN)) { LOG("damage site does not match"); bad++; }
     if (c_link_keep < 100.0f && (!call_ok(LINK_END_A, LINK_END) || !call_ok(LINK_END_B, LINK_END))) { LOG("D-Link end sites do not match"); bad++; }
+    if (!call_ok(FX_HIT_SITE, FN_FOCUS_ADD)) { LOG("Focus gain on hits: call not found"); bad++; }
     if ((c_retry_refill || c_retry_items) && (!call_ok(GO_SITE_0, GO_FN_0) || !call_ok(GO_SITE_1, GO_FN_1) || !call_ok(GO_SITE_2, GO_FN_2) || !call_ok(GO_SITE_3, GO_FN_3))) {
         LOG("game over sites do not match"); bad++;
     }
@@ -1400,6 +1497,8 @@ int mod_install(void) {
     o_cmd_start    = hook_fn(&S_cmd_start, cmd_start_hook, "command start (SP charged)");
     hook_call(0x233d40, 0x2063c0, use_hook, "deck_use");
     hook_call(0x206a6e, 0x1ce550, reload_hook, "reload");
+    hook_call(FX_HIT_SITE, FN_FOCUS_ADD, fx_hit_hook, "Focus Exchange: no Focus from physical command hits");
+
     if (c_retry_refill || c_retry_items) {
         hook_call(GO_SITE_0, GO_FN_0, go_hook_0, "game over: continue");
         hook_call(GO_SITE_1, GO_FN_1, go_hook_1, "game over: choice 1");

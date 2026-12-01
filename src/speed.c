@@ -587,6 +587,7 @@ static u64 MSABI h_hover(Ctx *c) {
 }
 
 /* ---- launcher ---- */
+static int g_cb_sim;                    /* a combo pick the command combo asks for, not played (cb_apply) */
 /* 223b0d in 2239b0, where the conditions of the combo tables are built (ecx = bits so far, rbx = player, r13 = 1 in the
    air, pl+0x608 = the target entity): bit 1 (2) = "target above" - the game sets it for a target joint above the
    player's feet + 0.2 / 0.3 / 0.4 (pl+0x618 > 0) within 3.5; on the ground it picks the rising attack.
@@ -611,7 +612,7 @@ static u64 MSABI h_launch(Ctx *c) {
         now = h >= c_launch_min && h <= c_launch_max && d <= c_launch_reach;
     }
     if (now) c->rcx |= 2; else c->rcx &= ~(u64)2;
-    if ((g_debug || c_airlog) && (was != now || now)) LOG("launch: target %.2f above, %.2f from its edge: %s%s", h, d, now ? "rising attack" : "ground combo",
+    if ((g_debug || c_airlog) && !g_cb_sim && (was != now || now)) LOG("launch: target %.2f above, %.2f from its edge: %s%s", h, d, now ? "rising attack" : "ground combo",
                                                           was == now ? "" : was ? " (the game would rise)" : " (the game would not)");
     return 0;
 }
@@ -704,6 +705,219 @@ static void hop_frame(u8 *pl) {
 }
 /* ---- air log ---- */
 static int g_air_on; static float g_air_t, g_air_y, g_air_top;
+/* ---- Combo Plus / Air Combo Plus off for some Command Styles ([Speed] ComboPlusOff) ----
+   The next hit of a combo is picked by 2239b0: it counts the hits so far (pl+0x5a2) against the combo's length = the
+   keyblade's base length [1ce2f0] + the number of Combo Plus (ability 0x1d3; in the air Air Combo Plus, 0x1d4)
+   equipped [223a63: call 221900(pl, ability)]; at the length the next hit is the closing one.  Styles go through the
+   same code.  For the styles listed (by their attack command: the attack plate of the current style level,
+   cmd+0x1b0 + level * 8, whose record's command id is the style id - 0x150 - Wingblade f, Cyclone 8, Rhythm
+   Mixer d, Ghost Drive c, Fever Pitch 4, Dark Impulse e, the same number for every character) that call answers 0:
+   their combos are as long as with no Combo Plus at all.  The base combo and every other style keep the abilities. */
+#define CP_SITE 0x223a63u
+#define FN_ABILITY_COUNT 0x221900u
+static u16 g_cp_off[32]; static int g_cp_n;
+static u16 cur_style_attack(void) {
+    u8 *cmd = G(u8*, 0x10f9ed40);
+    if (!cmd) return 0;
+    int lv = *(int*)(cmd + 0x1a8);
+    if (lv <= 0 || lv > 2) return 0;
+    u8 *ap = *(u8**)(cmd + 0x1b0 + lv * 8);
+    u16 *k = ap ? *(u16**)(ap + 0x58) : NULL;
+    return k ? k[0] : 0;
+}
+static int MSABI cp_count(u8 *pl, int ability) {
+    int n = FN(int, FN_ABILITY_COUNT, u8*, int)(pl, ability);
+    if (n > 0 && pl == local_player()) {
+        u16 a = cur_style_attack();
+        for (int i = 0; a && i < g_cp_n; i++) if (g_cp_off[i] == a) {
+            static u16 last;
+            if (g_debug && a != last) LOG("combo plus: style attack %x - %s Combo Plus not counted (%d)", a, ability == 0x1d4 ? "Air" : "the", n);
+            last = a;
+            return 0;
+        }
+    }
+    return n;
+}
+int test_cp_count(u8 *pl, int ability) { return cp_count(pl, ability); }
+void test_cp_list(const char *s) {
+    g_cp_n = 0;
+    for (const char *q = s; *q && g_cp_n < 32; ) {
+        while (*q && !((*q >= '0' && *q <= '9') || (*q >= 'a' && *q <= 'f') || (*q >= 'A' && *q <= 'F'))) q++;
+        if (!*q) break;
+        char *e; long v = strtol(q, &e, 16);
+        if (e == q) break;
+        if (v > 0 && v < 0x240) g_cp_off[g_cp_n++] = (u16)v;
+        q = e;
+    }
+}
+/* ---- Command Style hits for the revenge value ([Bundle] StyleHitOnce) ----
+   A style's combo steps and finishers can hit a boss many times (Wingblade's blades, Rhythm Mixer's notes, a
+   finisher's 30 strikes); KH2 gives such a move's repeating part no revenge and its last hit a fixed value.  Here
+   each step of a style's combo adds 1 to a boss's revenge value once (its first hit; the rest 0), and a style's
+   finisher StyleFinisherRevenge once.  The step: a new combo hit picked by 2239b0 (pl+0x5a2, the combo counter,
+   changes) or a finisher started (state 0x14); hits that land after the step - its shots - still belong to it until
+   the player starts another action.  StyleFirstStep = "<attack>:<value>, ...": the first step of those styles'
+   combos (counter 1) adds that much instead (Frozen Fortune 10:0.5 - under 8; Bladecharge 9:2 and Critical Impact 2:2 - 7 with Combo Plus, 4 without);
+   StyleStep = "<attack>:<value>, ...": every step of those styles adds that much (Wingblade f:1.875 - its 4 steps, Rhythm Mixer d:1.5 - its 5 steps, Cyclone 8:1.875, Fever Pitch 4:1.875, Ghost Drive c:1.875 and Dark Impulse e:1.875 - their 4 steps,
+   Combo Plus not counted, 7.5).  The boss script asks
+   BBS_StyleHit() at each hit (bundle.c). */
+static int   c_style_once = 1;
+static float c_style_fin = 3.0f;
+static u16   g_sf_id[16]; static float g_sf_v[16]; static int g_sf_n;
+static u16   g_ss_id[16]; static float g_ss_v[16]; static int g_ss_n;     /* StyleStep: every step of that style */
+static int   g_st_kind, g_st_tok, g_st_step, g_st_in;   /* g_st_in: last tick in a step (1) / finisher (2) */        /* 0 none, 1 a combo step, 2 a finisher */
+static u16   g_st_att;
+static void style_track(u8 *pl) {
+    if (!pl || pl != local_player()) return;
+    u16 st = *(u16*)(pl + 0x304); s16 part = *(s16*)(pl + 0x310);
+    int was = g_st_in; g_st_in = 0;
+    if (st == 0x10 && part == 5) {
+        /* a new step: the combo counter moved, or the attack has just started (after a dodge, a jump, standing -
+           step 1, dodge, step 1 again is two steps) */
+        int cnt = *(u16*)(pl + 0x5a2);
+        if (g_st_kind != 1 || cnt != g_st_step || was != 1) {
+            g_st_kind = 1; g_st_step = cnt; g_st_tok++; g_st_att = cur_style_attack();
+            if (g_debug && g_st_att) { const u8 *r = *(u8**)(pl + 0x5b8);
+                LOG("style: count %d - step %d of style attack %x, record %ld", g_st_tok & 0xffffff, cnt, g_st_att, r ? (long)patk_index(r) : -1L); }
+        }
+        g_st_in = 1;
+    } else if (st == 0x14) {
+        if (g_st_kind != 2 || was != 2) {
+            g_st_kind = 2; g_st_tok++; g_st_att = cur_style_attack();
+            if (g_debug && g_st_att) LOG("style: count %d - finisher of style attack %x", g_st_tok & 0xffffff, g_st_att);
+        }
+        g_st_in = 2;
+    } else if ((st >= 0x10 && st <= 0x13) || (st >= 0x15 && st <= 0x19)) g_st_kind = 0;   /* another action */
+    /* else (idle, moving, falling, landing ...): the last step's shots still count as that step */
+}
+int speed_style_hit(int *v1000, int *tok) {
+    /* the hit can come before the player's update in the frame a step starts (windows from frame 0: Aqua's 358,
+       Terra's 638): look at the player now, not only at the last update */
+    style_track(local_player());
+    if (!c_style_once || !g_st_kind || !g_st_att) return 0;
+    float v = 1.0f;
+    if (g_st_kind == 2) v = c_style_fin;
+    else {
+        for (int i = 0; i < g_ss_n; i++) if (g_ss_id[i] == g_st_att) v = g_ss_v[i];
+        if (g_st_step == 1) for (int i = 0; i < g_sf_n; i++) if (g_sf_id[i] == g_st_att) v = g_sf_v[i];
+    }
+    *v1000 = (int)(v * 1000.0f + 0.5f); *tok = g_st_tok & 0xffffff;
+    if (g_debug) LOG("style: a hit with count %d, worth %.3f (the boss adds it once per count)", *tok, v);
+    return 1;
+}
+void test_style_track(u8 *pl) { style_track(pl); }
+/* Commands whose one use adds at most a set revenge ([Bundle] CommandRevenge, "id:total, ..."): the boss script
+   (BBS_CmdHit) adds each hit's usual value until the use reaches its total, the rest 0.  A use = the player in the
+   command's state (0x10, a part other than the combo's 5) without a break: the extra presses of Ars Arcanum / Ars
+   Solum are the same use. */
+static u16   g_cr_id[16]; static float g_cr_v[16]; static int g_cr_n;
+static int   g_cr_in, g_cr_tok; static u16 g_cr_cmd;
+static void cr_track(u8 *pl) {
+    if (!pl || !g_cr_n) return;
+    u16 st = *(u16*)(pl + 0x304), id = *(u16*)(pl + 0x312);
+    int in = st == 0x10 && *(s16*)(pl + 0x310) != 5;
+    if (in && (!g_cr_in || id != g_cr_cmd)) { g_cr_tok++; g_cr_cmd = id; }
+    g_cr_in = in;
+}
+int speed_cmd_hit(int *cap1000, int *tok) {
+    cr_track(local_player());
+    if (!g_cr_in) return 0;
+    for (int i = 0; i < g_cr_n; i++) if (g_cr_id[i] == g_cr_cmd) {
+        *cap1000 = (int)(g_cr_v[i] * 1000.0f + 0.5f); *tok = g_cr_tok & 0xffffff;
+        if (g_debug) LOG("revenge: a hit of command %x (use %d), at most %.2f for the use", g_cr_cmd, *tok, g_cr_v[i]);
+        return 1;
+    }
+    return 0;
+}
+void test_cr_track(u8 *pl) { cr_track(pl); }
+int *test_style_once(void) { return &c_style_once; }
+static int style_list(const char *src, u16 *ids, float *vals) {
+    char b[256]; snprintf(b, sizeof b, "%s", src);
+    int n = 0;
+    for (char *q = b; *q && n < 16; ) {
+        while (*q && !((*q >= '0' && *q <= '9') || (*q >= 'a' && *q <= 'f') || (*q >= 'A' && *q <= 'F'))) q++;
+        if (!*q) break;
+        char *e; long id = strtol(q, &e, 16);
+        if (e == q || *e != ':') break;
+        float v = (float)strtod(e + 1, &q);
+        if (id > 0 && id < 0x240 && v >= 0.0f) { ids[n] = (u16)id; vals[n] = v; n++; }
+    }
+    return n;
+}
+void test_style_steps(const char *s) { g_ss_n = style_list(s, g_ss_id, g_ss_v); }
+void test_cmd_caps(const char *s) { g_cr_n = style_list(s, g_cr_id, g_cr_v); }
+static void style_hit_ini(void) {
+    char b[256];
+    GetPrivateProfileStringA("Bundle", "StyleHitOnce", "1", b, sizeof b, g_ini); c_style_once = atoi(b);
+    GetPrivateProfileStringA("Bundle", "StyleFinisherRevenge", "3", b, sizeof b, g_ini); c_style_fin = (float)atof(b);
+    if (c_style_fin < 0.0f) c_style_fin = 0.0f;
+    GetPrivateProfileStringA("Bundle", "StyleStep", "f:1.875, d:1.5, 8:1.875, 4:1.875, c:1.875, e:1.875", b, sizeof b, g_ini);
+    g_ss_n = style_list(b, g_ss_id, g_ss_v);
+    GetPrivateProfileStringA("Bundle", "CommandRevenge", "6e:6, 6f:6, 70:6, 7a:6, 7b:6, 7d:6, 7e:6", b, sizeof b, g_ini);
+    g_cr_n = style_list(b, g_cr_id, g_cr_v);
+    GetPrivateProfileStringA("Bundle", "StyleFirstStep", "10:0.5, 9:2.5, 2:2.5, 5:1.5, 6:1.5, 7:1.5, a:1.5, 3:1.5, b:1.5", b, sizeof b, g_ini);
+    g_sf_n = 0;
+    for (char *q = b; *q && g_sf_n < 16; ) {
+        while (*q && !((*q >= '0' && *q <= '9') || (*q >= 'a' && *q <= 'f') || (*q >= 'A' && *q <= 'F'))) q++;
+        if (!*q) break;
+        char *e; long id = strtol(q, &e, 16);
+        if (e == q || *e != ':') break;
+        float v = (float)strtod(e + 1, &q);
+        if (id > 0 && id < 0x240 && v >= 0.0f) { g_sf_id[g_sf_n] = (u16)id; g_sf_v[g_sf_n] = v; g_sf_n++; }
+    }
+}
+void test_style_ini(const char *first) {
+    g_sf_n = 0;
+    char b[128]; snprintf(b, sizeof b, "%s", first);
+    for (char *q = b; *q && g_sf_n < 16; ) {
+        while (*q && !((*q >= '0' && *q <= '9') || (*q >= 'a' && *q <= 'f') || (*q >= 'A' && *q <= 'F'))) q++;
+        if (!*q) break;
+        char *e; long id = strtol(q, &e, 16);
+        if (e == q || *e != ':') break;
+        float v = (float)strtod(e + 1, &q);
+        g_sf_id[g_sf_n] = (u16)id; g_sf_v[g_sf_n] = v; g_sf_n++;
+    }
+}
+/* debug only: each step of an Attack combo or a finisher (state 0x10 part 5, state 0x14) - the style level (cmd+0x1a8),
+   the command, the PAtk record, ground / air and the hit windows of the body and the weapon (on - off frames, 1/30 s),
+   one line on the step's second frame (the collision controllers are set up by then).  For counting the hits of the
+   Command Styles' combos against the revenge limits. */
+static const u8 *g_cl_rec; static float g_cl_fr; static int g_cl_due;
+static void win_list(u8 *ent, char *b, size_t sz, int *n) {
+    if (!ent) return;
+    u8 *ctl = *(u8**)(ent + 0x88); if (!ctl) return;
+    int cnt = *(s32*)(ctl + 0x20); u8 *e = *(u8**)(ctl + 0x28);
+    if (!e || cnt <= 0 || cnt > 64) return;
+    for (int i = 0; i < cnt; i++, e += 0x90) {
+        u8 *d = *(u8**)(e + 0x48); if (!d) continue;
+        for (int k = 0; k < 2; k++) {
+            if (k && *(s16*)(d + 0x30) < 0) break;
+            s16 on = *(s16*)(d + (k ? 0x30 : 0x24)), off = *(s16*)(d + (k ? 0x32 : 0x26));
+            size_t l = strlen(b);
+            if (l + 16 < sz) snprintf(b + l, sz - l, " %d-%d", on, off);
+            (*n)++;
+        }
+    }
+}
+static void combo_log(u8 *pl) {
+    if (!g_debug || pl != local_player()) return;
+    u16 st = *(u16*)(pl + 0x304);
+    const u8 *rec = *(u8**)(pl + 0x5b8);
+    if (!((st == 0x10 && *(s16*)(pl + 0x310) == 5) || st == 0x14) || !rec) { g_cl_rec = NULL; g_cl_due = 0; return; }
+    float fr = frame_of(pl);
+    if (rec != g_cl_rec || fr + 0.5f < g_cl_fr) { g_cl_due = 1; g_cl_rec = rec; g_cl_fr = fr; return; }
+    g_cl_fr = fr;
+    if (!g_cl_due) return;
+    g_cl_due = 0;
+    u8 *cmd = G(u8*, 0x10f9ed40);
+    char b[400] = ""; int n = 0;
+    win_list(pl, b, sizeof b, &n);
+    size_t l = strlen(b); if (l + 4 < sizeof b) snprintf(b + l, sizeof b - l, " |");
+    win_list(*(u8**)(pl + 0x378), b, sizeof b, &n);
+    LOG("combo: %s level %d command %x record %ld %s, %d hit windows:%s", st == 0x14 ? "finisher" : "step",
+        cmd ? *(int*)(cmd + 0x1a8) : -1, *(u16*)(pl + 0x312), patk_index(rec),
+        (*(u32*)(pl + 0x318) & 0x400000) ? "air" : "ground", n, b);
+}
 static void air_log(u8 *pl) {
     if (!c_airlog || pl != local_player()) return;
     int up = (*(u32*)(pl + 0x318) & 0x400000) != 0;
@@ -818,6 +1032,195 @@ static u64 MSABI h_hover_slide(Ctx *c) {         /* 218d9f: test eax, 0x108 (gua
     return 0;
 }
 
+/* ---- A command in a combo takes one of its steps ([Speed] CommandCombo) ----
+   KH2 (1403d70ca / 1403d6ca0): a spell cast mid-combo advances the combo counter like a swing, and the next attack
+   carries on from there.  BBS: the next combo hit is picked by 2239b0 (called only from 22a133): it adds 1 to the
+   counter pl+0x5a2, plays the closing hit at the combo's length (keyblade base [1ce2f0] + Combo Plus / Air Combo Plus
+   [221900, through cp_count]) and sets the counter back to 0; pl+0x5a6 is the attack before (the combo table's rules
+   look at it).  An attack started after a command enters state 0x10 fresh (229e80 with pl+0x5a0 = 0) and clears the
+   counter.  Here: a deck command (state 0x10 other than the combo, or magic 0x11) started while a combo was running
+   (counter > 0: the closing hit not played yet) notes the combo + 1 step; if that step is the combo's length the
+   command took the closing hit's place and the combo ends.  The next combo hit puts the counter and attack back
+   (22a133), so the combo goes on.  Dropped: an item, D-Link, finisher, movement, guard, counter, shotlock, style
+   change or anything above (state >= 0x12), ground <-> air, or CommandComboWindow seconds after the command without
+   an attack.  The cure-type commands ([Speed] CommandComboEnd) end the combo as before. */
+#define CB_SITE 0x22a133u
+#define FN_COMBO_PICK 0x2239b0u
+static int   c_cb_on = 1;
+static float c_cb_win = 0.25f;
+static u16   g_cb_end[32]; static int g_cb_endn;
+static int   g_cb_have, g_cb_step, g_cb_prev, g_cb_prec, g_cb_air;   /* the combo running now (or just before) */
+static float g_cb_idle;                                      /* frames out of any action since that combo */
+static int   g_cb_pend, g_cb_pstep, g_cb_pprev, g_cb_pair;   /* noted by a command: put back on the next hit */
+static int   g_cb_pbase, g_cb_prec2;                          /* ... the step, the record of the last attack really played */
+static float g_cb_t;                                         /* frames since the command could be left */
+static int   g_cb_incmd; static u16 g_cb_cmd; static u32 g_cb_starts;
+static int   g_cb_test_len, g_cb_test_air = -1, g_cb_test_rep;              /* tests: the combo's length, in the air */
+static int cb_in_air(u8 *pl) { return g_cb_test_air >= 0 ? g_cb_test_air : FN(int, 0x264a10, u8*, int)(pl, 0) != 0; }
+static int cb_len(u8 *pl, int air) {
+    if (g_cb_test_len) return g_cb_test_len;
+    u8 *w = *(u8**)(pl + 0x390);
+    if (!w) return 0;
+    u64 k = *(u64*)(w + 0x188);
+    return FN(int, 0x1ce2f0, u64*)(&k) + cp_count(pl, air ? 0x1d4 : 0x1d3);
+}
+static int cb_ends(u16 id) { for (int i = 0; i < g_cb_endn; i++) if (g_cb_end[i] == id) return 1; return 0; }
+/* [Speed] MovementEndsCombo: a movement command (dodge roll, cartwheel, slide, Air Slide: state 0x15) or a guard
+   (0x16) ends the combo, as in KH2 - the game kept the counter when the attack came soon after a quick dodge
+   (step 2, dodge roll, step 3 about 1 s later), base combo and styles alike (one counter, pl+0x5a2). */
+static int c_mv_end = 1;
+static void mv_frame(u8 *pl) {
+    if (!c_mv_end || !pl || pl != local_player()) return;
+    u16 st = *(u16*)(pl + 0x304);
+    if ((st == 0x15 || st == 0x16) && *(u16*)(pl + 0x5a2)) {
+        if (g_debug) LOG("combo: %s ends the combo (step %d)", st == 0x15 ? "movement" : "guard", *(u16*)(pl + 0x5a2));
+        *(u16*)(pl + 0x5a2) = 0;
+    }
+}
+void test_mv_frame(u8 *pl, int on) { c_mv_end = on; mv_frame(pl); c_mv_end = 1; }
+static void cb_frame(u8 *pl) {
+    if (!c_cb_on || !pl || pl != local_player()) return;
+    u16 st = *(u16*)(pl + 0x304); s16 part = *(s16*)(pl + 0x310);
+    float dt = *(float*)(pl + 0x20); if (!(dt >= 0.0f) || dt > 6.0f) dt = 1.0f;
+    if (st == 0x10 && part == 5) {                               /* a combo hit (a fresh one, or the carried one) */
+        int cnt = *(u16*)(pl + 0x5a2);
+        if (g_cb_pend && cnt == 0) { g_cb_incmd = 0; return; }   /* the attack has not picked its step yet: cb_apply will */
+        if (g_cb_pend && g_debug) LOG("command combo: dropped (the attack started without it, at step %d)", cnt);
+        g_cb_pend = 0; g_cb_incmd = 0; g_cb_idle = 0.0f;
+        g_cb_have = cnt > 0;
+        if (g_cb_have) { g_cb_step = cnt; g_cb_prev = *(u16*)(pl + 0x5a6); g_cb_prec = *(u16*)(pl + 0x5aa); g_cb_air = cb_in_air(pl); }
+        return;
+    }
+    if ((st == 0x10 && part != 5) || st == 0x11) {               /* a deck command */
+        u16 id = *(u16*)(pl + 0x312);
+        u32 starts = mp_cmd_starts();
+        if (!g_cb_incmd || id != g_cb_cmd || starts != g_cb_starts) {   /* a new command, or the same one again */
+            if (g_cb_incmd && id == g_cb_cmd && g_debug) LOG("command combo: %x used again", id);
+            g_cb_starts = starts;
+            int from = 0, prev = 0, air = 0, base = 0, prec = 0;
+            if (g_cb_have) { from = base = g_cb_step; prev = g_cb_prev; prec = g_cb_prec; air = g_cb_air; }
+            else if (g_cb_pend) { from = g_cb_pstep; base = g_cb_pbase; prev = g_cb_pprev; prec = g_cb_prec2; air = g_cb_pair; }
+            g_cb_have = 0; g_cb_pend = 0; g_cb_incmd = 1; g_cb_cmd = id; g_cb_t = 0.0f;
+            if (from > 0) {
+                /* the game keeps its own counter through a spell when the attack comes straight out of it (state 11 ->
+                   10 with no idle between: 229e80 does not clear it) and would go on from the step before the command
+                   - the closing hit after a command on the closing step, or a step short.  The count is ours now. */
+                *(u16*)(pl + 0x5a2) = 0;
+                if (cb_ends(id)) { if (g_debug) LOG("command combo: %x ends the combo (step %d)", id, from); }
+                else {
+                    int len = cb_len(pl, air);
+                    if (from + 1 >= len) { if (g_debug) LOG("command combo: %x took the closing step (%d of %d) - the combo ends", id, from + 1, len); }
+                    else {
+                        g_cb_pend = 1; g_cb_pstep = from + 1; g_cb_pprev = prev; g_cb_pair = air; g_cb_pbase = base; g_cb_prec2 = prec;
+                        if (g_debug) LOG("command combo: %x takes step %d of %d (%s)", id, from + 1, len, air ? "air" : "ground");
+                    }
+                }
+            }
+            return;
+        }
+        /* a command that takes you up or down keeps the step (as the game keeps its combo when an action moves you):
+           the side that counts is where the command leaves you; a jump or a landing after it still drops it */
+        if (g_cb_pend) {
+            int a = cb_in_air(pl);
+            if (a != g_cb_pair) { if (g_debug) LOG("command combo: %x took you %s, the step goes with you", id, a ? "up" : "down"); g_cb_pair = a; }
+        }
+        /* the window runs from the moment the command can be left (the command cancel's "can be cancelled", or its
+           animation over), not from the end of its state: a spell stays in it for a while after that */
+        if (g_cb_pend && (g_cb_t > 0.0f || (g_cc.state == CCS_READY && g_cc.id == id) || finished(pl))) {
+            g_cb_t += dt;                                        /* (once started, it runs on) */
+            if (g_cb_t > c_cb_win * 60.0f) { if (g_debug) LOG("command combo: dropped (no attack in %.2f s)", c_cb_win); g_cb_pend = 0; }
+        }
+        return;
+    }
+    g_cb_incmd = 0;
+    if (st >= 0x12) {                                            /* item, D-Link, finisher, movement, guard, ... */
+        if (g_cb_pend && g_debug) LOG("command combo: dropped (state %x)", st);
+        /* an item (a potion, an ether, an ice cream 0xc5..0xd2 - which then forces a style) ends the combo: the game
+           keeps its own counter through the item state, and the attack after it went on with the combo */
+        if (st == 0x12 && *(u16*)(pl + 0x5a2)) {
+            if (g_debug) LOG("combo: item %x ends the combo (step %d)", *(u16*)(pl + 0x312), *(u16*)(pl + 0x5a2));
+            *(u16*)(pl + 0x5a2) = 0;
+        }
+        g_cb_have = 0; g_cb_pend = 0; return;
+    }
+    /* idle, moving, falling, landing */
+    if (g_cb_have && (g_cb_idle += dt) > 12.0f) g_cb_have = 0;   /* a combo let go of: a command after it starts none */
+    if (g_cb_pend) {
+        g_cb_t += dt;
+        if (g_cb_t > c_cb_win * 60.0f) { if (g_debug) LOG("command combo: dropped (no attack in %.2f s)", c_cb_win); g_cb_pend = 0; }
+        else if (cb_in_air(pl) != g_cb_pair) { if (g_debug) LOG("command combo: dropped (%s)", g_cb_pair ? "landed" : "left the ground"); g_cb_pend = 0; }
+    }
+}
+/* the next combo hit is about to be picked: a fresh combo after a noted command goes on from its step */
+static void cb_apply(u8 *pl, int mode) {
+    if (!c_cb_on || !g_cb_pend || pl != local_player()) return;
+    if (*(u16*)(pl + 0x5a2) != 0 || cb_in_air(pl) != g_cb_pair) {
+        if (g_debug) {
+            if (*(u16*)(pl + 0x5a2)) LOG("command combo: dropped (the game's own combo is at step %d)", *(u16*)(pl + 0x5a2));
+            else LOG("command combo: dropped (%s)", g_cb_pair ? "landed" : "left the ground");
+        }
+        g_cb_pend = 0; return;
+    }
+    /* the command takes the place of the attack of its step: ask the game's own pick which attack that is (the step
+       before, after the attack before the command), and put it in as the attack before.  A combo table's entries can
+       want both the step (counter) and the attack before (2239b0 condition types 9 and 2): with only the counter
+       moved on, Rhythm Mixer found no entry for "step 4 after 875" and started over at its first attack; a base combo
+       played the skipped animation.  (The pick's own changes are put back; the step is below the length, so no
+       closing hit, no flags.) */
+    u16 rep = 0, rrec = 0;
+    u8 *tbl = *(u8**)(pl + (mode == 3 ? 0x5c8 : 0x5c0));
+    if (tbl && *(u8**)(pl + 0x390) && (!g_cb_test_len || g_cb_test_rep < 0)) {
+        u16 k2 = *(u16*)(pl + 0x5a2), k4 = *(u16*)(pl + 0x5a4), k6 = *(u16*)(pl + 0x5a6), ka = *(u16*)(pl + 0x5aa);
+        u32 k320 = *(u32*)(pl + 0x320); u64 k608 = *(u64*)(pl + 0x608);
+        u16 pv = (u16)g_cb_pprev, pr = (u16)g_cb_prec2;
+        g_cb_sim = 1;
+        for (int k = g_cb_pbase; k < g_cb_pstep; k++) {             /* each step the commands took, from the last attack played */
+            *(u16*)(pl + 0x5a2) = (u16)k; *(u16*)(pl + 0x5a6) = pv; *(u16*)(pl + 0x5aa) = pr;
+            int got = FN(int, FN_COMBO_PICK, u8*, int)(pl, mode);
+            if (!got || *(u16*)(pl + 0x5a2) != k + 1) { rep = 0; break; }
+            rep = pv = *(u16*)(pl + 0x5a4);
+            rrec = pr = (u16)FN(int, 0x223cf0, u8*, int)(pl, pv);    /* attack -> record (the base combo's slots, pl+0x5b0) */
+        }
+        g_cb_sim = 0;
+        *(u16*)(pl + 0x5a2) = k2; *(u16*)(pl + 0x5a4) = k4; *(u16*)(pl + 0x5a6) = k6; *(u16*)(pl + 0x5aa) = ka;
+        *(u32*)(pl + 0x320) = k320; *(u64*)(pl + 0x608) = k608;
+    } else if (g_cb_test_rep > 0) rep = rrec = (u16)g_cb_test_rep;
+    /* the attack before and the record before (pl+0x5aa, condition type 8 - Rhythm Mixer's chain) as the combo had them */
+    *(u16*)(pl + 0x5a2) = (u16)g_cb_pstep;
+    *(u16*)(pl + 0x5a6) = rep ? rep : (u16)g_cb_pprev;
+    *(u16*)(pl + 0x5aa) = rep ? rrec : (u16)g_cb_prec2;
+    if (g_debug) {
+        if (rep) LOG("command combo: the combo goes on after step %d (the command took the place of attack %d, record %d)", g_cb_pstep, rep, rrec);
+        else LOG("command combo: the combo goes on after step %d (no attack found for it: the one before kept, %d / record %d)", g_cb_pstep, g_cb_pprev, g_cb_prec2);
+    }
+    g_cb_pend = 0;
+}
+static int MSABI cb_pick(u8 *pl, int mode) {
+    cb_apply(pl, mode);
+    return FN(int, FN_COMBO_PICK, u8*, int)(pl, mode);
+}
+static void cb_list(const char *s) {
+    g_cb_endn = 0;
+    for (const char *q = s; *q && g_cb_endn < 32; ) {
+        while (*q && !((*q >= '0' && *q <= '9') || (*q >= 'a' && *q <= 'f') || (*q >= 'A' && *q <= 'F'))) q++;
+        if (!*q) break;
+        char *e; long v = strtol(q, &e, 16);
+        if (e == q) break;
+        if (v > 0 && v < 0x240) g_cb_end[g_cb_endn++] = (u16)v;
+        q = e;
+    }
+}
+void test_cb_air(int air) { g_cb_test_air = air; }
+void test_cb_frame(u8 *pl) { cb_frame(pl); }
+void test_cb_apply(u8 *pl) { cb_apply(pl, 1); }
+void test_cb_rep(int rep) { g_cb_test_rep = rep; }
+void test_cb_set(int len, int air, float win, const char *ends) {
+    g_cb_test_len = len; g_cb_test_air = air; c_cb_win = win; c_cb_on = 1;
+    if (ends) cb_list(ends);
+    g_cb_have = g_cb_pend = g_cb_incmd = 0;
+}
+int test_cb_pending(void) { return g_cb_pend ? g_cb_pstep : 0; }
+
 static void MSABI tick_hook(u8 *pl) {
     DWORD t0 = g_debug ? GetTickCount() : 0;
     frame_gap_log(pl, t0);
@@ -826,6 +1229,10 @@ static void MSABI tick_hook(u8 *pl) {
     if (pl == local_player()) { g_tick++; air_slide_frame(pl); }
     if (c_on) speed_frame(pl);
     if (c_on) { hop_frame(pl); air_log(pl); }
+    style_track(pl);
+    cb_frame(pl);
+    mv_frame(pl);
+    combo_log(pl);
     g_fall = NULL;
     if (g_debug && pl == local_player()) {
         DWORD own = GetTickCount() - t0;
@@ -917,6 +1324,25 @@ void speed_apply(void) {
     hook_ctx(&S_mag_anim, h_mag_anim, "magic animation end");
     hook_ctx(&S_mag_lock, h_mag_lock, "magic lock");
     hook_ctx(&S_gravity, h_gravity, "air gravity");
+    style_hit_ini();
+    LOG("speed: style hits count once per step for the revenge value: %d (finisher %.1f, %d first-step values)", c_style_once, c_style_fin, g_sf_n);
+    {   char b[256]; GetPrivateProfileStringA("Speed", "ComboPlusOff", "f, 8, d, c, 4, e", b, sizeof b, g_ini);
+        test_cp_list(b);
+        u8 *p = g_base + CP_SITE; s32 d; memcpy(&d, p + 1, 4);
+        if (g_cp_n && p[0] == 0xE8 && (u32)(CP_SITE + 5 + d) == FN_ABILITY_COUNT) hook_call(CP_SITE, FN_ABILITY_COUNT, cp_count, "Combo Plus off for some styles");
+        else if (g_cp_n) LOG("speed: Combo Plus site 223a63 does not match");
+        LOG("speed: Combo Plus / Air Combo Plus not counted for %d style attack(s)", g_cp_n); }
+    {   char b[256];
+        GetPrivateProfileStringA("Speed", "CommandCombo", "1", b, sizeof b, g_ini); c_cb_on = atoi(b) != 0;
+        c_cb_win = ini_f("CommandComboWindow", 0.25f); if (c_cb_win < 0.0f) c_cb_win = 0.0f;
+        GetPrivateProfileStringA("Speed", "CommandComboEnd", "92, 93, 94, 95, d3, d4, d5, e8, e9, a6", b, sizeof b, g_ini);
+        cb_list(b);
+        u8 *p = g_base + CB_SITE; s32 d; memcpy(&d, p + 1, 4);
+        if (c_cb_on && p[0] == 0xE8 && (u32)(CB_SITE + 5 + d) == FN_COMBO_PICK) hook_call(CB_SITE, FN_COMBO_PICK, cb_pick, "command in a combo");
+        else if (c_cb_on) { LOG("speed: combo pick site 22a133 does not match"); c_cb_on = 0; }
+        LOG("speed: a command in a combo takes one step: %d (window %.2f s, %d commands end the combo)", c_cb_on, c_cb_win, g_cb_endn);
+        GetPrivateProfileStringA("Speed", "MovementEndsCombo", "1", b, sizeof b, g_ini); c_mv_end = atoi(b) != 0;
+        LOG("speed: a dodge, slide or guard ends the combo: %d", c_mv_end); }
     hook_ctx(&S_fall_hover, h_hover, "fall hover");
     if (c_launch) hook_ctx(&S_launch, h_launch, "launch height");
     hook_call(0x220b1d, 0x23b3a0, tick_hook, "player tick");
