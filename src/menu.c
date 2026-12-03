@@ -93,6 +93,9 @@ static float c_link_icon_x = 97, c_link_icon_y = 2; /* ... moved to where the ot
 static int   c_skill_icon = 1;                      /* the Skills entry shows the gold emblem of the game's menu sheet (0 = the magic hat) */
 static float c_link_name_x = 2;          /* D-Link rows: their name this much further right (2 = where Magic / Items rows have theirs) */
 static u32   c_sc_dim = 0x404040;                   /* name of a command that cannot be used now */
+static int   c_sc_prompt = 1;                       /* while the list is shown the prompts (context prompts, the style / finisher offer),
+                                                       which no face button answers then, are darkened and their name grey */
+static float c_sc_prompt_dim = 50;                  /* ... the plate to this much of its brightness, percent; the name ShortcutDimText */
 static int   c_hd = 1;                              /* the "COMMANDS" window is grey as well while the list is shown */
 static u32   c_hd_plate = 0x707070, c_hd_text = 0xffffff;   /* ... its label plate and the letters on it (its frame: c_sc_col) */
 static float c_link_time = 0;          /* time the D-Link list takes to move its cursor, in 1/30 s (the game: 10); 0 = at once, as the other lists */
@@ -154,6 +157,9 @@ static void load_ini(void) {
       snprintf(b, sizeof b, "%06x", c_sc_col2); ini_s("ShortcutColor2", b, sizeof b); c_sc_col2 = (u32)strtoul(b, NULL, 16) & 0xffffff;
       snprintf(b, sizeof b, "%06x", c_sc_fill); ini_s("ShortcutFill", b, sizeof b); c_sc_fill = (u32)strtoul(b, NULL, 16) & 0xffffff;
       snprintf(b, sizeof b, "%06x", c_sc_dim); ini_s("ShortcutDimText", b, sizeof b); c_sc_dim = (u32)strtoul(b, NULL, 16) & 0xffffff; }
+    c_sc_prompt = (int)ini_f("ShortcutDimsPrompts", (float)c_sc_prompt);
+    c_sc_prompt_dim = ini_f("ShortcutPromptDim", c_sc_prompt_dim);
+    if (c_sc_prompt_dim < 1) c_sc_prompt_dim = 1; if (c_sc_prompt_dim > 100) c_sc_prompt_dim = 100;
     c_hd = (int)ini_f("ShortcutHeader", (float)c_hd);
     { char b[32];
       snprintf(b, sizeof b, "%06x", c_hd_plate); ini_s("ShortcutHeaderPlate", b, sizeof b); c_hd_plate = (u32)strtoul(b, NULL, 16) & 0xffffff;
@@ -217,6 +223,25 @@ static int react_prompt(u8 *cmd) {
     return !(k && CMD_CAT(k[0]) == 6);
 }
 int menu_react_prompt(u8 *cmd) { return c_menu && cmd && react_prompt(cmd); }
+/* While the shortcut list is shown the face buttons are its own, so no prompt can be answered: the prompts' plates
+   are darkened (the layout's colour, ShortcutPromptDim) and their name (node 0) grey.  The layout colour multiplies the
+   name too, so the name's colour is raised by as much: it ends at ShortcutDimText.  Returns 1 while that applies;
+   `lay` / `txt` are the colours to set (0..255 per channel; the name raw, 80 = 1.0, AABBGGRR), else the plain ones. */
+int menu_prompt_dim(u32 *lay, u32 *txt, float *lvl) {
+    *lay = 0xffffffffu; *txt = 0xff808080u; if (lvl) *lvl = 1.0f;
+    if (!c_menu || !c_sc_prompt || !sc_held()) return 0;
+    float l = c_sc_prompt_dim / 100.0f;
+    u32 v = (u32)(l * 255.0f + 0.5f);
+    *lay = 0xff000000u | v * 0x010101u;
+    u32 t = 0xff000000u;
+    for (int sh = 0; sh < 24; sh += 8) {
+        float c = (float)(c_sc_dim >> sh & 0xff) / l;
+        u32 b = c > 255.0f ? 255u : (u32)(c + 0.5f);
+        t |= b << (16 - sh);                            /* RRGGBB -> AABBGGRR */
+    }
+    *txt = t; if (lvl) *lvl = l;
+    return 1;
+}
 /* the confirm button belongs to the menu (not to the game's own tests inside the command update): off Attack, unless
    a prompt that is answered with that button is up */
 static int swallow(u8 *cmd) {
@@ -833,6 +858,10 @@ static void MSABI plate_update_hook(u8 *P) {
         if (link_open(cmd) || g_state == S_MAGIC || g_state == S_ITEM) L2D_SetPriority(h, 11);
         /* its button picture (text of node 0x5a; the layout's is f564, the confirm button): the one that answers it */
         if (c_react) { u16 *k = *(u16**)(P + 0x58); L2D_SetNodeText(h, 0x5a, k && CMD_CAT(k[0]) == 6 ? "\xf5\x64" : "\xf5\x67"); }
+        /* the shortcut list up: no face button answers it - darkened, its name grey; put back once on the way out */
+        { static int dimmed_h; u32 lc, tc;
+          int dim = menu_prompt_dim(&lc, &tc, NULL);
+          if (dim || dimmed_h == h) { L2D_SetColor(h, lc); L2D_SetNodeColor(h, 0, tc); dimmed_h = dim ? h : 0; } }
     } else if (type == 1 || type == 3 || type == 4) {
         /* the red Attack plate and what the game stacks beside it (style attack plates, the finisher plate): kept
            alive but not drawn; the menu's own Attack entry carries the current attack's name, and style.c offers

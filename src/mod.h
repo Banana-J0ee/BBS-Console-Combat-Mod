@@ -83,6 +83,7 @@ void style_apply(void);
 void style_frame(u8 *cmd, int hud, float x, float y);    /* x, y: where a prompt plate goes (above the gauge window) */
 int  style_prompt_active(void);
 int  style_prompt_shown(void);
+int  menu_prompt_dim(u32 *lay, u32 *txt, float *lvl);   /* the shortcut list up: colours for a prompt that cannot be answered now */
 
 /* guard.c: 2D nodes whose texture is gone are not drawn with it (and the log says which) */
 int  worldmap_check(void);              /* worldmap.c */

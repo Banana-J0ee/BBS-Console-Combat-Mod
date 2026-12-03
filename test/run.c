@@ -2709,6 +2709,7 @@ extern void test_sc_pad_frame(void); extern int test_sc_tap(void); extern s8 *te
 extern int *test_menu_cur(void); extern int test_menu_step(u8 *cmd), test_confirm(u8 *pad, u8 *cmd);
 extern u8 *test_slot_plate(u8 *cmd, int slot);
 extern int sc_held(void), sc_want(void), sc_slot(int row), sc_assign(int row, int slot); extern void sc_set_hud(int on);
+extern int menu_prompt_dim(u32 *lay, u32 *txt, float *lvl);
 #define PAD_L1 0x400
 #define PAD_R1 0x800
 #define PAD_R2 0x200
@@ -2830,9 +2831,12 @@ static void t_shortcut(void) {
     pad(PAD_L1 | PAD_TRI, PAD_TRI); CHECK(!sc_held() && (G(u32, 0x8f64934) & PAD_TRI), "shotlock running: untouched");
     *(u16*)(pl + 0x304) = 0; pad(0, 0);
     pad(PAD_TRI, PAD_TRI); CHECK(!sc_held() && G(u32, 0x8f64930) == PAD_TRI, "without L1 nothing changes");
+    { u32 lc, tc; CHECK(!menu_prompt_dim(&lc, &tc, NULL) && lc == 0xffffffffu && tc == 0xff808080u, "list not up: prompts as they are"); }
     pad(0, 0);
     /* L1 held: the face buttons leave the pad words; triangle = row 1 = slot 2 = Strike Raid */
     pad(PAD_L1, PAD_L1); CHECK(sc_held() && sc_want() < 0, "L1 held: shortcut list up");
+    { u32 lc, tc; float lv; int d = menu_prompt_dim(&lc, &tc, &lv);
+      CHECK(d && lc == 0xff808080u && tc == 0xff808080u && lv == 0.5f, "list up: prompts darkened to half, name grey (%x %x)", lc, tc); }
     pad(PAD_L1 | PAD_TRI, PAD_TRI);
     CHECK(sc_held() && G(u32, 0x8f64930) == PAD_L1 && G(u32, 0x8f64934) == 0 && G(u32, 0x8f6493c) == 0, "triangle taken from the pad (%x %x)", G(u32, 0x8f64930), G(u32, 0x8f64934));
     CHECK(sc_want() == 1, "wanted row %d", sc_want());

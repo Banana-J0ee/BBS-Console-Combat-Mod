@@ -49,6 +49,8 @@ extern int g_debug;
 #define L2D_SetPriority(h, p)             FN(int, 0x1a7600, int, s16, int)(h, p, 0)
 #define L2D_SetNodeText(h, n, s)          FN(int, 0x1a8330, int, u16, const char*, int, void*)(h, n, s, 0, NULL)
 #define L2D_ReplaceNodeSeq(h, n, sq, id, c) FN(int, 0x1a7fb0, int, u16, int, u16, int)(h, n, sq, id, c)
+#define L2D_SetColor(h, c)                FN(int, 0x1a73f0, int, u32, int)(h, c, 0)
+#define L2D_SetNodeColor(h, n, c)         FN(int, 0x1a7c30, int, u16, u32, int)(h, n, c, 1)
 
 /* draw priority of the offer and its timer bar: under the Magic / Items / D-Link lists and their headers (12, the row
    under the cursor 13), which can grow tall enough to reach it, and over the command menu (5 / 7) */
@@ -66,6 +68,7 @@ static float g_left, g_total;           /* ticks (60 per second) */
 static int   g_cand;                    /* the style offered (command id) */
 static float g_flash;                   /* ticks left of the "accepted" flash */
 static int   g_plate, g_plate_cand, g_plate_kind, g_bar;
+static int   g_plate_dim;               /* the plate that was darkened last frame (put back once when that ends) */
 static int   g_fin;                     /* a finisher offer is up */
 static u8   *g_fin_cmd;
 static float g_fin_left, g_fin_total;
@@ -223,10 +226,16 @@ void style_frame(u8 *cmd, int hud, float x, float y) {
         }
     }
     L2D_SetPos(h, x, y);
+    /* the shortcut list up: no face button takes the offer - darkened, its name grey, its bar too (menu.c) */
+    u32 lc, tc; float lv;
+    int dim = menu_prompt_dim(&lc, &tc, &lv);
+    if (dim || g_plate_dim == h) { L2D_SetColor(h, lc); L2D_SetNodeColor(h, 0, tc); g_plate_dim = dim ? h : 0; }
     L2D_Show(h, hud);
     /* the plate's inside spans about x+16 .. x+100; the bar hangs just under the plate */
     float frac = g_active ? (g_total > 0 ? g_left / g_total : 0) : g_fin ? (g_fin_total > 0 ? g_fin_left / g_fin_total : 0) : -1;
-    if (frac >= 0) hud_timer_bar(&g_bar, x + 16.0f, y + 16.6f, 84.0f, 2.6f, frac, kind == 1 ? c_bar_col : c_fin_col, OFFER_PRIO, hud);
+    u32 bc = kind == 1 ? c_bar_col : c_fin_col;
+    if (dim) { u32 o = bc & 0xff000000u; for (int sh = 0; sh < 24; sh += 8) o |= (u32)((bc >> sh & 0xff) * lv + 0.5f) << sh; bc = o; }
+    if (frac >= 0) hud_timer_bar(&g_bar, x + 16.0f, y + 16.6f, 84.0f, 2.6f, frac, bc, OFFER_PRIO, hud);
     else hud_timer_bar(&g_bar, 0, 0, 0, 0, -1, 0, 0, 0);
 }
 

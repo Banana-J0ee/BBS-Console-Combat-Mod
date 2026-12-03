@@ -1726,3 +1726,12 @@ type 1 both held >= 16 frames (1406ec594 = 16.0), type 2 R1 held >= 16 frames.  
 (273190 there: the fire button's new press).  The list now hides on that bit or on state 0x18, not on R1: a lock-on tap
 leaves it up.  The bit is set later in the frame than pad_frame runs, so the list may go one frame late (a face
 button down then stays the game's-hidden until let go, g_face_block).  Test in t_shortcut.
+
+## Prompts grey while the shortcut list is up (2026-12-03; menu.c menu_prompt_dim, style.c; `ShortcutDimsPrompts`)
+Asked for: while the list is shown (L1), the prompts that triangle (or confirm, counters) answers look unavailable -
+plate darker, name grey.  Input unchanged: the list takes the face buttons as before.  The context prompt (plate type
+5, layout 7, name node 0) after the plate update; the offer (style.c, layout 7 / finisher layout 9, name node 0) in
+style_frame, its timer bar's tint scaled too.  The plate: L2D_SetColor at ShortcutPromptDim (50%); the name: raw node
+colour ShortcutDimText divided by that level (it is multiplied by the layout's colour), so it ends at 404040.  Put
+back once (ffffffff / ff808080) on the first frame without the list.  The game's plate update (204880) never sets a
+plate's layout colour itself.  Test in t_shortcut (the colours); the look to be checked in game.
