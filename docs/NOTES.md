@@ -1700,3 +1700,11 @@ pad test now has its own hook (link_end_pad) that notes the press for 300 frames
 set, the cursor goes to Attack.  A link that ends on its own (gauge out, link finisher, forced) leaves the cursor
 where it was; a press the game did not act on is forgotten after the 300 frames.  Debug lines for each case.
 Test in t_menu.
+
+## Solid menu plates (2026-12-02; menu.c `[Menu] PlatesSolid`)
+Reported: the menu's entries and the Magic / Items rows not under the cursor are see-through in their coloured part.
+The deck plate's body (node 0x5d, sprite 0; the cursor body sprite 17) is drawn with colour keys at alpha a0.  The
+D-Link rows were already made solid (DLinkRowsSolid: the key's alpha to ff).  Now the same for the Magic / Items
+rows (row_colours: the list's colour with alpha ff) and the four main entries: a Tint rule may now set only the
+alpha (alpha_only), so the entries keep the game's own colour (blue in the field, yellow in battle) with alpha ff.
+Not checked in a test (needs the game's layout files): to be checked in game.

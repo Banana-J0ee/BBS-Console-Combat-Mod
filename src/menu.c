@@ -64,6 +64,7 @@ static int   c_list_col = 1;           /* each list has its own colour, the same
 static u32   c_col_plate[3] = { 0x005ff0, 0x00c832, 0x0096fa };    /* Magic, Items, D-Link: the header's plate and the rows' frames ... */
 static u32   c_col_title[3] = { 0x00ffff, 0xc8ff64, 0xffffff };    /* ... and the letters on the header.  RRGGBB, 80 = the texture's own grey */
 static int   c_link_solid = 1;         /* D-Link rows not under the cursor opaque, as the other lists' rows (the game draws them at alpha a0) */
+static int   c_plates_solid = 1;       /* the menu's entries and the Magic / Items rows: their coloured frame opaque (the game draws it at alpha a0) */
 static int   c_link_bright = 1;        /* D-Link rows not under the cursor in full colour, as the other lists' rows (the game draws them dark) */
 static float c_head_dy = -4.5f;        /* the "COMMANDS" gauge window: moved by this from the game's place (table row 1) */
 static float head_y(void) { return (float)G(s16, 0x818308 + 4) + c_head_dy; }
@@ -131,6 +132,7 @@ static void load_ini(void) {
         snprintf(b, sizeof b, "%06x", c_col_title[i]); ini_s(kt[i], b, sizeof b); c_col_title[i] = (u32)strtoul(b, NULL, 16) & 0xffffff; } }
     c_link_bright = (int)ini_f("DLinkRowsBright", (float)c_link_bright);
     c_link_solid = (int)ini_f("DLinkRowsSolid", (float)c_link_solid);
+    c_plates_solid = (int)ini_f("PlatesSolid", (float)c_plates_solid);
     c_head_dy = ini_f("HeaderShift", c_head_dy);
     c_noshadow = (int)ini_f("HeaderShadow", 0) == 0;
     c_prompt_x = ini_f("PromptX", c_prompt_x); c_prompt_y = ini_f("PromptY", c_prompt_y);
@@ -545,23 +547,24 @@ static Key  g_sc_keys[0x10000];
    by the next pass, which runs after the plate's own update and before anything is drawn.
    Twins are made once per record and colour and kept; their keys sit above any key index of the file (bc01_00
    has 3749 keys), so a game record read through our table by mistake finds zeros. */
-typedef struct { s16 spr; u32 from, to; } Tint;         /* objects showing this sprite: colour keys equal to `from` (ANY: all of them) become `to`
-                                                           (RGB; a non-zero top byte of `to` sets the keys' alpha too, else the game's alpha stays) */
+typedef struct { s16 spr; u32 from, to; int alpha_only; } Tint;   /* objects showing this sprite: colour keys equal to `from` (ANY: all of
+                                                           them) become `to` (RGB; a non-zero top byte of `to` sets the keys' alpha too, else the
+                                                           game's alpha stays); alpha_only: the keys keep their colour, only the alpha is set */
 #define ANY 0xffffffffu
 #define TW_SLOTS 256
 #define TW_KEYS  32
 #define TW_KEY0  0x4000                 /* a record's key index is a signed 16-bit number to the game [1401a8871]: all of ours stay below 0x8000 */
 static Anim g_tw_anim[TW_SLOTS];
-static struct { Anim *src; u32 from, to; } g_tw_id[TW_SLOTS];
+static struct { Anim *src; u32 from, to; int ao; } g_tw_id[TW_SLOTS];
 static int g_tw_n;
 static Anim *twin_for(Anim *src, Key *gk, const Tint *r) {
-    for (int i = 0; i < g_tw_n; i++) if (g_tw_id[i].src == src && g_tw_id[i].to == r->to && g_tw_id[i].from == r->from) return &g_tw_anim[i];
+    for (int i = 0; i < g_tw_n; i++) if (g_tw_id[i].src == src && g_tw_id[i].to == r->to && g_tw_id[i].from == r->from && g_tw_id[i].ao == r->alpha_only) return &g_tw_anim[i];
     int nk = 0, nc = src->keyn[K_COLOR], hit = 0;
     for (int k = 0; k < 11; k++) nk += src->keyn[k];
     if (!nc || nk > TW_KEYS) return NULL;
     for (int k = nk - nc; k < nk; k++) {
         const u8 *c = gk[src->key + k].v.c; u32 rgb = (u32)c[0] << 16 | (u32)c[1] << 8 | c[2];
-        if ((r->from == ANY || rgb == r->from) && (rgb != (r->to & 0xffffff) || (r->to >> 24 && c[3] != r->to >> 24))) hit = 1;
+        if ((r->from == ANY || rgb == r->from) && ((!r->alpha_only && rgb != (r->to & 0xffffff)) || (r->to >> 24 && c[3] != r->to >> 24))) hit = 1;
     }
     if (!hit) return NULL;                              /* the game's record already has that colour */
     if (g_tw_n >= TW_SLOTS) g_tw_n = 0;                 /* full (the file was loaded anew many times): start over; every pass sets what it wants again */
@@ -571,11 +574,11 @@ static Anim *twin_for(Anim *src, Key *gk, const Tint *r) {
     for (int k = nk - nc; k < nk; k++) {
         u8 *c = dst[k].v.c; u32 rgb = (u32)c[0] << 16 | (u32)c[1] << 8 | c[2];
         if (r->from != ANY && rgb != r->from) continue;
-        c[0] = (u8)(r->to >> 16); c[1] = (u8)(r->to >> 8); c[2] = (u8)r->to;          /* alpha stays the game's ... */
+        if (!r->alpha_only) { c[0] = (u8)(r->to >> 16); c[1] = (u8)(r->to >> 8); c[2] = (u8)r->to; }   /* alpha stays the game's ... */
         if (r->to >> 24) c[3] = (u8)(r->to >> 24);                                   /* ... unless the rule sets one */
     }
     g_tw_anim[slot] = *src; g_tw_anim[slot].key = (u16)(TW_KEY0 + slot * TW_KEYS);
-    g_tw_id[slot].src = src; g_tw_id[slot].from = r->from; g_tw_id[slot].to = r->to;
+    g_tw_id[slot].src = src; g_tw_id[slot].from = r->from; g_tw_id[slot].to = r->to; g_tw_id[slot].ao = r->alpha_only;
     return &g_tw_anim[slot];
 }
 static u8 *node_ctl(int h, u16 node) {                  /* the CD2SeqCtrl of a node of a layout instance */
@@ -668,7 +671,8 @@ static void row_colours(int h, int kind, int mode) {
     if (!nd || (s8)nd[0xb2] != 7) return;               /* not the field body's seven objects */
     u32 c = c_col_plate[kind];
     /* body, cursor body, reload glow; and under the cursor the black inside (it only exists in the ready control) */
-    Tint r[4] = { { 0, ANY, c }, { 17, ANY, c }, { 2, 0x00c0ff, glow_of(c) }, { 2, 0x000000, c } };
+    u32 a = c_plates_solid ? 0xff000000u : 0;          /* the frame drawn solid (PlatesSolid), as the D-Link rows */
+    Tint r[4] = { { 0, ANY, c | a, 0 }, { 17, ANY, c | a, 0 }, { 2, 0x00c0ff, glow_of(c), 0 }, { 2, 0x000000, c, 0 } };
     int fill = mode == 2 && c_fill > 0;
     tint_node(h, 0x5d, r, fill ? 4 : 3);
     row_fill(h, fill);
@@ -814,7 +818,7 @@ static void MSABI plate_update_hook(u8 *P) {
            rows of the other lists.  That key's alpha is a0, and sprite 63 is the whole plate - frame and its black
            inside in one piece of art - so the inside showed the game through it.  The Magic / Items rows lay an
            opaque black sprite (2) over their a0 body; here the key's alpha goes to ff instead (DLinkRowsSolid). */
-        { Tint row[1] = { { 63, 0x3c3c3c, (c_link_bright ? 0x808080u : 0x3c3c3cu) | (c_link_solid ? 0xff000000u : 0) } };
+        { Tint row[1] = { { 63, 0x3c3c3c, (c_link_bright ? 0x808080u : 0x3c3c3cu) | (c_link_solid ? 0xff000000u : 0), 0 } };
           tint_node(h, 1, row, c_list_col && (c_link_bright || c_link_solid) ? 1 : 0); }
         L2D_SetPos(h, c_list_x + (selected ? c_bump : 0), list_y(E_LINK, idx, n));
         L2D_SetPriority(h, selected ? 13 : 12);         /* over the menu's entries and the gauge window, as the other lists */
@@ -884,7 +888,7 @@ static void hdr_frame(int kind, int battle, float x, float y) {        /* kind: 
         q[1].g->x1 = (s16)(76 + wide); q[2].g->x0 = (s16)(76 + wide); q[2].g->x1 = (s16)(q[2].g->x1 + wide);
     }
     if (c_list_col) {
-        Tint r[2] = { { 34, ANY, c_col_plate[kind] }, { 35, ANY, c_col_title[kind] } };     /* the plate, the letters */
+        Tint r[2] = { { 34, ANY, c_col_plate[kind], 0 }, { 35, ANY, c_col_title[kind], 0 } };     /* the plate, the letters */
         tint_node(h, 0x47, r, 2);
     }
     L2D_SetPos(h, x, y);
@@ -1252,6 +1256,8 @@ void menu_frame(u8 *gauge) {
             L2D_SetNodeFrame(h, 0x5d, 0.0f);                    /* plain "unavailable" look; the MP bar shows the recharge */
         } else ready_look(h, selected, 0);
         cursor_body(h, 0x5d, !selected ? 0 : !usable ? 1 : 2);
+        /* the entry's coloured frame: the game's colour (blue in the field, yellow in battle) at full alpha instead of a0 */
+        if (c_plates_solid) { Tint sol[2] = { { 0, ANY, 0xff000000u, 1 }, { 17, ANY, 0xff000000u, 1 } }; tint_node(h, 0x5d, sol, 2); }
         if (e == E_LINK) link_icon(h);
         if (e == E_MAGIC) skills_icon(h);
         L2D_SetColor(h, entry_col);
