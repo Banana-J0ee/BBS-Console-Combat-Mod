@@ -1691,3 +1691,12 @@ Without Focus Exchange they work like the cures: usable with any SP outside a ch
 starts (is_all = CureUsesAllMP cures + the list: mp_spend, mp_would_burn, "SP All").  With Focus Exchange on (they
 are physical) they need the whole Focus gauge - 100, the value the game's setter 20ad00 calls MAX (6ec5b4) - and
 empty it (fx_need, fx_ready, fx_progress, fx_spend); the description says "FP All".
+
+## The menu cursor after a D-Link Revert (2026-12-02; menu.c link_cursor, link_end_pad)
+Reported: entering a D-Link puts the cursor on Attack, reverting leaves it on D-Link.  The cursor went to Attack only
+when the D-Link list closed into a link (link_active = cmd+0x64 bit 0x80).  A Revert is the list's "end the link":
+233xxx tests the confirm button at 2332fe while linked (cmd+0x60 bit 0x100000), then queues command 0x189.  That
+pad test now has its own hook (link_end_pad) that notes the press for 300 frames; when the link ends with the note
+set, the cursor goes to Attack.  A link that ends on its own (gauge out, link finisher, forced) leaves the cursor
+where it was; a press the game did not act on is forgotten after the 300 frames.  Debug lines for each case.
+Test in t_menu.

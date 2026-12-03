@@ -172,6 +172,8 @@ static int g_attack_id = -1;            /* command whose name the Attack entry s
 static int g_entry_battle = -1;
 static int g_link_req;                  /* the Link entry was confirmed: answer the game's "open D-Link list" pad test */
 static int g_link_was_open;
+static int g_was_linked;                /* a D-Link was active the frame before */
+static int g_revert;                    /* frames left since a Revert press (the list's "end the link"): see link_cursor */
 static int g_link_close;                /* the jump button was pressed with the D-Link list open: close it */
 static int g_in_cmd, g_swallow;         /* inside the command object's update / keep the confirm button from the game */
 static u8 *g_cmd_seen;
@@ -278,10 +280,29 @@ static void trace_prompt(u8 *cmd, const char *when) {
     if (strcmp(b, last) || btn) { LOG("trace %s: %s%s%s%s%s", when, b, btn & 0x1000 ? " [triangle]" : "", btn & 0x2000 ? " [circle]" : "", btn & 0x4000 ? " [cross]" : "", btn & 0x8000 ? " [square]" : ""); strcpy(last, b); }
 }
 static void uncover_attack(u8 *cmd);
+/* The main menu's cursor when a D-Link starts or ends.  Started (the list closed and the link is on): to Attack.
+   Ended by Revert - the D-Link list's "end the link", confirmed while linked (2332fe, link_end_pad) - to Attack as
+   well.  Ended on its own (the gauge ran out, a link finisher, a forced end): left where it was.  The Revert press
+   is noted for REVERT_FRAMES; the link ends once the game has played the revert, and a press the game refused
+   (another command waiting, the player busy) is forgotten after that. */
+#define REVERT_FRAMES 300
+static void link_cursor(u8 *cmd, int open) {
+    int linked = link_active(cmd);
+    if (g_link_was_open && !open && linked) g_cur = E_ATTACK;     /* a link was chosen */
+    if (g_was_linked && !linked) {
+        if (g_revert) {
+            if (g_debug) LOG("menu: D-Link reverted (%d frames after the press): the cursor to Attack", REVERT_FRAMES - g_revert);
+            g_cur = E_ATTACK;
+        } else if (g_debug) LOG("menu: D-Link over on its own: the cursor stays (%d)", g_cur);
+        g_revert = 0;
+    } else if (g_revert > 0 && --g_revert == 0 && g_debug) LOG("menu: a Revert press that did not end the link: forgotten");
+    g_link_was_open = open;
+    g_was_linked = linked;
+}
 static void (MSABI *o_cmd_update)(u8 *cmd);
 static void MSABI cmd_update_hook(u8 *cmd) {
     fix_table();
-    if (g_cmd_seen != cmd) { g_cmd_seen = cmd; g_state = S_MAIN; g_cur = E_ATTACK; g_link_was_open = 0; }   /* new room */
+    if (g_cmd_seen != cmd) { g_cmd_seen = cmd; g_state = S_MAIN; g_cur = E_ATTACK; g_link_was_open = 0; g_was_linked = 0; g_revert = 0; }   /* new room */
     *(float*)(cmd + 0x124) = head_y();      /* where new gauge windows (style changes) are put */
     trace_prompt(cmd, "pre ");
     g_in_cmd = 1;
@@ -293,14 +314,18 @@ static void MSABI cmd_update_hook(u8 *cmd) {
     if (c_menu) hide_old_parts(cmd);
     int open = link_open(cmd);
     if (!open) g_link_close = 0;
-    if (g_link_was_open && !open && link_active(cmd)) g_cur = E_ATTACK;     /* a link was chosen */
-    g_link_was_open = open;
+    link_cursor(cmd, open);
 }
 /* 238902: the pad test "open the D-Link list" (d-pad right in the game) */
 static int MSABI link_open_pad(u8 *pad) { (void)pad; int r = g_link_req; g_link_req = 0; return r; }
 /* 2333f1 and 2332fe: the pad tests "confirm the D-Link entry" and, while linked, "end the link" (Revert)
    (triangle in the game) -> the confirm button */
 static int MSABI link_confirm_pad(u8 *pad) { return o_confirm(pad); }
+static int MSABI link_end_pad(u8 *pad) {                     /* 2332fe: while linked, Revert */
+    int r = o_confirm(pad);
+    if (r) { g_revert = REVERT_FRAMES; if (g_debug) LOG("menu: Revert pressed"); }
+    return r;
+}
 /* 236c92: the pad test for the extra presses of multi-press commands (Ars Arcanum, Sonic Blade ...: triangle in the
    game).  The command was cast with the confirm button here, so that button continues it too. */
 static int MSABI followup_pad(u8 *pad) { return FN(int, 0x272c20, u8*)(pad) || o_confirm(pad); }
@@ -1284,7 +1309,7 @@ void menu_apply(void) {
     f = (void*)cmd_update_hook;   old = (u64)(g_base + 0x2363d0); patch_bytes(VT_CMD_UPDATE, (u8*)&old, (u8*)&f, 8, "cmd vtable");
     hook_call(0x238902, 0x272cd0, link_open_pad, "link open pad");
     hook_call(0x2333f1, 0x272c20, link_confirm_pad, "link confirm pad");
-    hook_call(0x2332fe, 0x272c20, link_confirm_pad, "link end pad");
+    hook_call(0x2332fe, 0x272c20, link_end_pad, "link end pad");
     hook_call(0x236c92, 0x272c20, followup_pad, "follow-up pad");
     hook_call(0x236b97, 0x272860, prompt_pad, "prompt pad");
     if (c_react) {
@@ -1339,6 +1364,9 @@ int *test_menu_cur(void) { return &g_cur; }
 int *test_menu_sel(void) { return g_sel; }
 int test_menu_input(u8 *cmd) { return menu_input(cmd); }
 void test_cmd_update(u8 *cmd) { cmd_update_hook(cmd); }
+void test_link_cursor(u8 *cmd, int open) { link_cursor(cmd, open); }
+int test_link_end_pad(u8 *pad) { return link_end_pad(pad); }
+int *test_revert(void) { return &g_revert; }
 void test_hd_frame(u8 *cmd, int grey) { hd_frame(cmd, grey); }
 void test_hdr_frame(int kind, int battle, float x, float y) { hdr_frame(kind, battle, x, y); }
 int test_skills_icon_plate(void) {                  /* a Skills entry plate, its icon set as the menu does */

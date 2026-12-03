@@ -3594,6 +3594,38 @@ static void t_menu(void) {
         *(u32*)(cmd + 0x60) &= ~0x10000000u;
         #undef CIRCLE
     }
+    /* the cursor when a D-Link starts or ends: to Attack when one starts or is reverted, left alone when one ends on
+       its own (gauge out, link finisher) */
+    {   extern void test_link_cursor(u8 *cmd, int open); extern int test_link_end_pad(u8 *pad); extern int *test_revert(void);
+        u8 *pd = mgr + 0x58; int k_cur = *cur; u32 k64 = *(u32*)(cmd + 0x64);
+        #define LINKED(on) (*(u32*)(cmd + 0x64) = (on) ? (k64 | 0x80) : (k64 & ~0x80u))
+        LINKED(0); test_link_cursor(cmd, 0); *test_revert() = 0;
+        *cur = 3; test_link_cursor(cmd, 1); LINKED(1); test_link_cursor(cmd, 0);
+        CHECK(*cur == 0, "a D-Link chosen from the list: the cursor to Attack (%d)", *cur);
+        *cur = 3;                                                    /* back on D-Link: its list holds Revert */
+        G(u32, 0x8f64930) = 0; G(u32, 0x8f64934) = 0; G(u32, 0x8f6493c) = 0;
+        CHECK(test_link_end_pad(pd) == 0 && *test_revert() == 0, "no press: no Revert noted");
+        G(u32, 0x8f64930) = PAD_X; G(u32, 0x8f64934) = PAD_X; G(u32, 0x8f6493c) = PAD_X; G(u16, 0x8f6499c) = 0;
+        CHECK(test_link_end_pad(pd) != 0 && *test_revert() > 0, "Revert pressed: noted (%d)", *test_revert());
+        G(u32, 0x8f64930) = 0; G(u32, 0x8f64934) = 0; G(u32, 0x8f6493c) = 0;
+        for (int i = 0; i < 40; i++) test_link_cursor(cmd, 0);      /* the revert plays: still linked */
+        CHECK(*cur == 3, "still linked while the revert plays: the cursor waits (%d)", *cur);
+        LINKED(0); test_link_cursor(cmd, 0);
+        CHECK(*cur == 0 && *test_revert() == 0, "the link ended after Revert: the cursor to Attack (%d)", *cur);
+        /* ended on its own */
+        LINKED(1); test_link_cursor(cmd, 0); *cur = 3; test_link_cursor(cmd, 0);
+        LINKED(0); test_link_cursor(cmd, 0);
+        CHECK(*cur == 3, "the link ran out on its own: the cursor stays on D-Link (%d)", *cur);
+        LINKED(1); test_link_cursor(cmd, 0); *cur = 1; LINKED(0); test_link_cursor(cmd, 0);
+        CHECK(*cur == 1, "ran out with the cursor on Magic: it stays on Magic (%d)", *cur);
+        /* a Revert press the game did not act on is forgotten, and a later natural end leaves the cursor */
+        LINKED(1); test_link_cursor(cmd, 0); *cur = 3; *test_revert() = 2;
+        test_link_cursor(cmd, 0); test_link_cursor(cmd, 0);
+        CHECK(*test_revert() == 0, "a Revert press that did not end the link: forgotten");
+        LINKED(0); test_link_cursor(cmd, 0);
+        CHECK(*cur == 3, "a later natural end: the cursor stays (%d)", *cur);
+        #undef LINKED
+        *(u32*)(cmd + 0x64) = k64; *cur = k_cur; *test_revert() = 0; test_link_cursor(cmd, 0); }
     /* busy player: nothing is used, list stays */
     press(PAD_X); *(u32*)(pl + 0x318) = 0; press(PAD_X);
     CHECK(*st == 1 && *(u64*)(cmd + 0x80) == 0 && *test_mp() == 90, "no cast while the player is busy");
