@@ -2821,8 +2821,14 @@ static void t_shortcut(void) {
     sc_set_hud(0); pad(PAD_L1 | PAD_TRI, PAD_TRI);
     CHECK(!sc_held() && (G(u32, 0x8f64930) & PAD_TRI), "no command menu on screen: buttons untouched");
     sc_set_hud(1); pad(0, 0);
-    pad(PAD_L1 | PAD_R1 | PAD_TRI, PAD_TRI); CHECK(!sc_held() && (G(u32, 0x8f64934) & PAD_TRI), "L1 + R1: the shotlock's, untouched");
+    pad(PAD_L1 | PAD_R1, PAD_R1); CHECK(sc_held(), "L1 + a tap of R1 (lock-on): the list stays up");
     pad(0, 0);
+    *(u32*)(mgr + 0xf8) |= 0x40;                  /* the game: a shotlock is wanted */
+    pad(PAD_L1 | PAD_R1 | PAD_TRI, PAD_TRI); CHECK(!sc_held() && (G(u32, 0x8f64934) & PAD_TRI), "shotlock wanted: the shotlock's, untouched");
+    *(u32*)(mgr + 0xf8) &= ~0x40u; pad(0, 0);
+    *(u16*)(pl + 0x304) = 0x18;                   /* in the shotlock */
+    pad(PAD_L1 | PAD_TRI, PAD_TRI); CHECK(!sc_held() && (G(u32, 0x8f64934) & PAD_TRI), "shotlock running: untouched");
+    *(u16*)(pl + 0x304) = 0; pad(0, 0);
     pad(PAD_TRI, PAD_TRI); CHECK(!sc_held() && G(u32, 0x8f64930) == PAD_TRI, "without L1 nothing changes");
     pad(0, 0);
     /* L1 held: the face buttons leave the pad words; triangle = row 1 = slot 2 = Strike Raid */

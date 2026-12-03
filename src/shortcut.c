@@ -15,7 +15,7 @@
    Pad.  The game keeps the pad as bit words in the PS2 layout (0x400 L1, 0x800 R1, 0x1000 triangle, 0x2000
    circle, 0x4000 cross, 0x8000 square): [148f64930] held, [..34] edge, [..38] changed, [..3c] repeat, written once
    a frame by 1400ed040 (called from 1400e3716) - keyboard and mouse bindings arrive in the same words.  After that
-   call, while L1 is held (and R1 is not: L1 + R1 is the shotlock) and the command menu is on screen, the four
+   call, while L1 is held (and no shotlock is wanted or running - shotlocking()) and the command menu is on screen, the four
    face buttons are taken out of those words, so nothing else in the game sees them, and a press is kept as "use
    shortcut n" for a few frames until the command menu (menu.c) can carry it out.
 
@@ -138,6 +138,15 @@ int sc_held(void) { return g_active; }
 int sc_want(void) { return g_active && g_want_t > 0 ? g_want : -1; }
 void sc_done(void) { g_want = -1; g_want_t = 0; }
 
+/* The shotlock: wanted (the game's own test, 1402726f0: bit 0x40 of the pad's flags, set by the pad update 272160 per
+   control type - type 0 L1 + R1 held, type 1 both held 16 frames, type 2 R1 held 16 frames) or running (player state
+   0x18).  A tap of R1 (lock-on) is neither.  Before, any R1 held hid the list (the PSP's L1 + R1). */
+static int shotlocking(void) {
+    u8 *cmd = CMD, *mgr = cmd ? *(u8**)(cmd + 0x68) : NULL;
+    if (mgr && (*(u32*)(mgr + 0x58 + 0xa0) & 0x40)) return 1;
+    u8 *m = G(u8*, 0x10f9ee40), *pl = m ? *(u8**)(m + 0x118) : NULL;
+    return pl && *(u16*)(pl + 0x304) == 0x18;
+}
 static int can_show(void) {
     u8 *cmd = CMD;
     if (!cmd || !g_hud || (GFLAGS & 0x2000)) return 0;
@@ -178,7 +187,7 @@ static void pad_frame(void) {
         if (g_l1 > 0 && g_l1 <= c_tap && !g_l1_used) g_tap = 1;
         g_l1 = 0; g_l1_used = 0;
     }
-    g_active = c_on && (held & B_L1) && !(held & B_R1) && can_show();
+    g_active = c_on && (held & B_L1) && !shotlocking() && can_show();
     if (!g_active) {
         sc_done();
         g_face_block &= face;                                           /* let go: the game's again */

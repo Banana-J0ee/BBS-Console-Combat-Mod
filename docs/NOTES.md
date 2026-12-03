@@ -1716,3 +1716,13 @@ hidden (the NOTES line "black inside in the field").  Now the entry under the cu
 gets what the Magic / Items rows get: row_fill() puts the gradient in that sprite and a rule {2, 000000 -> 005ff0}
 (in the same tint_node pass as PlatesSolid's) turns its black into the field blue.  Battle and unusable entries as
 they were.  Not checked in a test (needs the layout files): to be checked in game.
+
+## Shortcut list and R1 (2026-12-03; shortcut.c shotlocking)
+Reported: holding L1 (the list up), a tap of R1 to lock on hid the list for as long as R1 was down.  The mod's own
+rule: the list needed L1 held and R1 not held (the PSP's L1 + R1 shotlock).  In HD the shotlock depends on the control
+type; the pad update (1400272160) sets bit 0x40 of the pad's flags (+0xa0) when one is wanted: type 0 L1 + R1 held,
+type 1 both held >= 16 frames (1406ec594 = 16.0), type 2 R1 held >= 16 frames.  The game reads it through 1402726f0
+(its one caller 21faae turns it into the shotlock request pl+0x31c |= 0x40); the shotlock itself is player state 0x18
+(273190 there: the fire button's new press).  The list now hides on that bit or on state 0x18, not on R1: a lock-on tap
+leaves it up.  The bit is set later in the frame than pad_frame runs, so the list may go one frame late (a face
+button down then stays the game's-hidden until let go, g_face_block).  Test in t_shortcut.
