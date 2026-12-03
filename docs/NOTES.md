@@ -1708,3 +1708,11 @@ D-Link rows were already made solid (DLinkRowsSolid: the key's alpha to ff).  No
 rows (row_colours: the list's colour with alpha ff) and the four main entries: a Tint rule may now set only the
 alpha (alpha_only), so the entries keep the game's own colour (blue in the field, yellow in battle) with alpha ff.
 Not checked in a test (needs the game's layout files): to be checked in game.
+
+## Combat menu glow out of battle (2026-12-03; menu.c menu_frame)
+Reported: out of battle (the blue combat menu) the entry under the cursor has no glow; in battle and in the lists it
+has.  It never had: the field body lays sprite 2 (object 6, black) over the inside, so cursor_body()'s gradient is
+hidden (the NOTES line "black inside in the field").  Now the entry under the cursor, when usable and out of battle,
+gets what the Magic / Items rows get: row_fill() puts the gradient in that sprite and a rule {2, 000000 -> 005ff0}
+(in the same tint_node pass as PlatesSolid's) turns its black into the field blue.  Battle and unusable entries as
+they were.  Not checked in a test (needs the layout files): to be checked in game.
