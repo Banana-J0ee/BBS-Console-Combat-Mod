@@ -672,7 +672,7 @@ static void row_colours(int h, int kind, int mode) {
     u32 c = c_col_plate[kind];
     /* body, cursor body, reload glow; and under the cursor the black inside (it only exists in the ready control) */
     u32 a = c_plates_solid ? 0xff000000u : 0;          /* the frame drawn solid (PlatesSolid), as the D-Link rows */
-    Tint r[4] = { { 0, ANY, c | a, 0 }, { 17, ANY, c | a, 0 }, { 2, 0x00c0ff, glow_of(c), 0 }, { 2, 0x000000, c, 0 } };
+    Tint r[4] = { { 0, ANY, c | a, 0 }, { 17, ANY, c, 0 }, { 2, 0x00c0ff, glow_of(c), 0 }, { 2, 0x000000, c, 0 } };   /* 17: its alpha is the glow */
     int fill = mode == 2 && c_fill > 0;
     tint_node(h, 0x5d, r, fill ? 4 : 3);
     row_fill(h, fill);
@@ -1257,7 +1257,8 @@ void menu_frame(u8 *gauge) {
         } else ready_look(h, selected, 0);
         cursor_body(h, 0x5d, !selected ? 0 : !usable ? 1 : 2);
         /* the entry's coloured frame: the game's colour (blue in the field, yellow in battle) at full alpha instead of a0 */
-        if (c_plates_solid) { Tint sol[2] = { { 0, ANY, 0xff000000u, 1 }, { 17, ANY, 0xff000000u, 1 } }; tint_node(h, 0x5d, sol, 2); }
+        if (c_plates_solid) { Tint sol[1] = { { 0, ANY, 0xff000000u, 1 } }; tint_node(h, 0x5d, sol, 1); }   /* sprite 0 only: the cursor body
+                                                           (17) keeps the game's keys - its alpha is the selected entry's glow in the field */
         if (e == E_LINK) link_icon(h);
         if (e == E_MAGIC) skills_icon(h);
         L2D_SetColor(h, entry_col);
