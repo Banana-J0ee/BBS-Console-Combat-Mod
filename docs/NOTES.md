@@ -1707,6 +1707,4 @@ The deck plate's body (node 0x5d, sprite 0; the cursor body sprite 17) is drawn 
 D-Link rows were already made solid (DLinkRowsSolid: the key's alpha to ff).  Now the same for the Magic / Items
 rows (row_colours: the list's colour with alpha ff) and the four main entries: a Tint rule may now set only the
 alpha (alpha_only), so the entries keep the game's own colour (blue in the field, yellow in battle) with alpha ff.
-Not checked in a test (needs the game's layout files): to be checked in game.  Only sprite 0 (the plain body) gets the
-alpha: the cursor body (sprite 17) keeps the game's keys, whose alpha is the selected entry's glow in the field
-(the first build made it solid too and the field cursor lost its glow).
+Not checked in a test (needs the game's layout files): to be checked in game.
