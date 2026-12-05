@@ -1747,10 +1747,21 @@ taken.  Let go, it leaves the set (pressed again with the list up: the list's). 
 not blocked (it never was hidden); one pressed while the list was up is, as before.  It does not count against an L1
 tap.  A button pressed in the same frame as L1 is a press: the list's.  Tests in t_shortcut.
 
-## Offer time in figures (2026-12-05; style.c style_frame, `[Style] OfferTime`)
-Asked for: besides the bar, the offer's time left as seconds and tenths (16"0) at the right end of the plate.  A second
-instance of the plate's layout (bc01_00 layout 7) with its plate node 0x5a hidden, so only the name node (0) shows,
-in the game's font; its text the time (ticks / 6 = tenths, set when it changes), placed at the plate's place +
-OfferTimeX (62) / OfferTimeY, priority 11 like the plate (made after it: drawn over it).  Shown while a style or
-finisher offer runs, not in the "taken" flash; goes with the plate.  Darkened with the plate while the shortcut list
-is up.  Not checked in a test (needs the layout files): the place, and that the font has the " sign, in game.
+## Offer time in figures (2026-12-05; style.c style_frame, mp.c hud_timer_digits, `[Style] OfferTime`)
+Asked for: besides the bar, the offer's time left as seconds and tenths (16"0) at the right end of the plate, in the
+menus' munny / play-time digits.  First try (text in a second instance of the plate layout, its plate node hidden):
+the game's text font, and the text lost its place (top left of the screen) - replaced.
+The digits: num_01.l2d (arc/pc/p00common.arc; the battle HUD keeps it loaded, file 10f9ec68 / block 10f9ec6c,
+"num_01:0"; the menus have the same art in menu/num_02.l2d).  Layouts (1-based): 1 num_00 (the big digits), 2 nextlv,
+3 getmunny, 4 time (MM'SS"CC: node 1 the plate "time_count", digit pairs 0xc..0x11 with children 2..7, ticks id 0).
+Sequences / sprite groups (1401a6ca0 = a group's texel rectangles): 0x32 the munny / time digits, one object per
+digit 0..9, 30 x 20 texels drawn 15 x 10 (texels: 0 (36,98), 1..4 (4/36/68/100, 58), 5..8 (.., 78), 9 (4,98)); 0x38
+the tick (130,58 8 x 10 -> 4 x 5); 0x39 the time plate (object 1 eight quads, 2..7 more); 0xa / 0x14 the big and small
+digits with a black copy at +1,+1 (col 80000000).  The game's own counters (2078a8, 2094b0) clone node sprites and
+write a digit's texels into them.
+Here: one instance of sequence 0x39, held, every object private and emptied; object 1's eight quads rewritten each
+frame as mp.c's timer bar does (4 sprite units a screen unit, root_scale): tens, units, tenths (black copy one unit
+down-right, then the digit) and the two ticks, spaced as the time layout (13 apart, ticks +14 / +17 after the units,
+tenths +21): 49 x 10 at size 1.  OfferTimeX / Y = right end / middle from the plate's place (98 / 8.5), OfferTimeSize
+0.6.  Leading 0 left out; capped at 99.  Dimmed with the plate (vertex colour) while the shortcut list is up.  Test
+t_offertime on the real num_01.l2d (BBS_NUM_L2D).  The look and the place to be checked in game.

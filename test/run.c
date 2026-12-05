@@ -4082,6 +4082,52 @@ static void on_segv(int sig, siginfo_t *si, void *uc_) {
     printf("  stack rvas:"); for (int i = 0; i < 96; i++) if (sp[i] >= (u64)g_base + 0x1000 && sp[i] < (u64)g_base + 0x632000) printf(" %llx", (unsigned long long)(sp[i] - (u64)g_base));
     printf("\n"); fflush(stdout); _exit(11);
 }
+/* the offer's time in the menus' figures, on the real 2D-layout runtime (needs BBS_NUM_L2D = num_01.l2d of
+   arc/pc/p00common.arc): digits from sequence 0x32, drawn into a private copy of sequence 0x39's object 1 */
+extern void dg_forget(void);
+extern void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, float level, int prio, int show);
+static void t_offertime(void) {
+    const char *fn = getenv("BBS_NUM_L2D");
+    if (!fn) { printf("  (skipped: BBS_NUM_L2D not set)\n"); return; }
+    FILE *f = fopen(fn, "rb"); if (!f) { printf("  cannot open %s\n", fn); fails++; return; }
+    u8 *img = memalign(16, 0x80000); size_t n = fread(img, 1, 0x80000, f); fclose(f); (void)n;
+    *(u8*)RVA(0x111660) = 0xC3; *(u8*)RVA(0x10c5e0) = 0xC3; memcpy(RVA(0x11a8a0), "\x31\xc0\xc3", 3);
+    *(u8*)RVA(0x1aa620) = 0xC3;
+    FN(void, 0x1a6d70, void)();
+    dg_forget();
+    int h = 0;
+    hud_timer_digits(&h, 100, 50, 1, 165, 1, 11, 1);
+    CHECK(h == 0, "num_01 not loaded: nothing drawn, no instance");
+    int d = FN(int, 0x1a6fb0, void*, const char*, int)(img, "num_01.l2d", 0);
+    CHECK(d > 0, "num_01 registered: %d", d);
+    hud_timer_digits(&h, 100, 50, 1, 165, 1, 11, 1);
+    CHECK(h > 0, "16\"5: an instance (%d)", h);
+    Pair *q = NULL; int c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
+    CHECK(c == 8 && q, "object 1: 8 quads (%d)", c);
+    if (c == 8 && q) {
+        CHECK(q[1].p->u0 == 4 && q[1].p->v0 == 58 && q[1].p->u1 == 34 && q[1].p->v1 == 78, "tens: 1 (%d,%d)", q[1].p->u0, q[1].p->v0);
+        CHECK(q[3].p->u0 == 36 && q[3].p->v0 == 78, "units: 6 (%d,%d)", q[3].p->u0, q[3].p->v0);
+        CHECK(q[5].p->u0 == 4 && q[5].p->v0 == 78, "tenths: 5 (%d,%d)", q[5].p->u0, q[5].p->v0);
+        CHECK(q[6].p->u0 == 130 && q[7].p->u0 == 130 && q[6].g->x0 == 27 * 4 && q[7].g->x0 == 30 * 4, "the two ticks of \" (%d %d)", q[6].g->x0, q[7].g->x0);
+        CHECK(q[0].p->col[0] == 0x80000000u && q[1].p->col[0] == 0x80808080u && q[0].g->x0 == 4 && q[1].g->x0 == 0, "a black copy one unit down-right, then the digit");
+        CHECK(q[5].g->x0 == 34 * 4 && q[5].g->x1 == 49 * 4 && q[5].g->y1 == 40, "tenths at 34, 15 x 10");
+    }
+    for (int o = 2; o <= 7; o++) { Pair *m = NULL; int k = FN(int, 0x1a6350, int, int, Pair**)(h, o, &m);
+        int empty = 1; for (int i = 0; i < k && m; i++) if (m[i].g->x0 || m[i].g->x1 || m[i].g->y0 || m[i].g->y1) empty = 0;
+        CHECK(empty, "object %d emptied", o); }
+    hud_timer_digits(&h, 100, 50, 0.5f, 95, 0.5f, 11, 1);
+    c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
+    CHECK(c == 8 && q && q[0].g->x1 == 0 && q[1].g->x1 == 0 && q[3].p->u0 == 4 && q[3].p->v0 == 98, "9\"5: no leading 0, units 9");
+    CHECK(q[3].p->col[0] == 0x80404040u && q[2].p->col[0] == 0x80000000u, "half brightness: the digits dimmed, the black copy as it is (%08x)", q[3].p->col[0]);
+    CHECK(q[3].g->x0 == 13 * 2, "size 0.5: 13 units -> %d sprite units at 4 a unit", q[3].g->x0);
+    hud_timer_digits(&h, 100, 50, 1, 999, 1, 11, 1);
+    c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
+    CHECK(q[1].p->u0 == 4 && q[1].p->v0 == 98 && q[3].p->u0 == 4 && q[3].p->v0 == 98, "past 99 s: 99");
+    int keep = h;
+    hud_timer_digits(&h, 0, 0, 1, -1, 1, 0, 0);
+    CHECK(h == 0 && FN(u8*, 0x1a5fd0, int)(keep) == NULL, "removed");
+    printf("t_offertime done\n");
+}
 int main(int argc, char **argv) {
     const char *exe = argc > 1 ? argv[1] : getenv("BBS_EXE");
     if (!exe) { fprintf(stderr, "usage: run <path to KINGDOM HEARTS Birth by Sleep FINAL MIX.exe>  (or set BBS_EXE)\n"); return 2; }
@@ -4118,6 +4164,7 @@ int main(int argc, char **argv) {
     bad |= run("t_guard", t_guard);
     bad |= run("t_gone", t_gone);
     bad |= run("t_shadow", t_shadow);
+    bad |= run("t_offertime", t_offertime);
     bad |= run("t_colours", t_colours);
     bad |= run("t_header", t_header);
     bad |= run("t_listhdr", t_listhdr);

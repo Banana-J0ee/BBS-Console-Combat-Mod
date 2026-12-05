@@ -1184,6 +1184,83 @@ void hud_timer_bar(int *ph, float left, float top, float w, float hgt, float fra
     FN(int, 0x1a5b30, int, int)(h, show);
 }
 
+/* A time in the game's own figures - the munny / play-time digits of the menus - as seconds and tenths (16"0), for
+   the Command Style prompt.  Those digits are in num_01.l2d, which the battle HUD keeps loaded ("num_01:0"):
+   sequence 0x32 has one object per digit, 0..9, each one quad of 15 x 10 units (30 x 20 texels); 0x38 is the tick of
+   the time layout's ' and " (4 x 5).  One instance of the time layout's plate sequence (0x39, "time_count": object 1
+   of 8 quads, objects 2..7 more) is the canvas: every object made private and emptied, object 1's quads rewritten:
+   tens and units of the seconds and the tenths (each a black copy one unit down-right, then the digit), and the two
+   ticks of ".  Spacing as the game's time layout: digits 13 apart, the ticks 14 and 17 after the units, the tenths
+   21 after them.  `right` / `cy` = right end and vertical middle of the figures on screen; `level` = brightness
+   (1 as is); tenths < 0 removes it.  A leading 0 of the seconds is left out. */
+#define DG_K 4                          /* sprite units per screen unit at scale 1 */
+static int g_dg_u[10][2];               /* digit -> texel corner (30 x 20) */
+static int g_dg_ok = -1;
+static RootScale g_root_digits;
+static int dg_table(void) {
+    if (g_dg_ok >= 0) return g_dg_ok;
+    int sq = FN(int, 0x1a64f0, const char*)("num_01:0");
+    s16 b[48]; memset(b, 0, sizeof b);
+    g_dg_ok = sq > 0 && FN(int, 0x1a6ca0, int, u16, void*)(sq, 0x32, b) ? 1 : 0;
+    for (int d = 0; d < 10 && g_dg_ok; d++) {
+        g_dg_u[d][0] = b[d * 4]; g_dg_u[d][1] = b[d * 4 + 1];
+        if (b[d * 4 + 2] - b[d * 4] != 30 || b[d * 4 + 3] - b[d * 4 + 1] != 20) g_dg_ok = 0;
+    }
+    if (!g_dg_ok) {                                         /* try again later (the HUD's files may not be in yet) */
+        static int said; if (!said++) LOG("offer time: the digits of num_01 not found (not drawn)");
+        g_dg_ok = -1; return 0;
+    }
+    return 1;
+}
+void dg_forget(void) { g_dg_ok = -1; }
+void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, float level, int prio, int show) {
+    l2d_live(ph);
+    int alive = *ph > 0 && FN(int, 0x1a60e0, int)(*ph) != 8;
+    if (tenths < 0 || !dg_table()) { if (alive) FN(void, 0x1a57f0, int)(*ph); *ph = 0; return; }
+    if (!alive) {
+        G(u8, 0x8f88028) = 0; G(u8, 0x8f8802a) = 0;             /* created hidden, HUD group */
+        int h = FN(int, 0x1a5350, const char*, u16, int, void*)("num_01:0", 0x39, 0, NULL);
+        if (h <= 0) { *ph = 0; return; }
+        FN(int, 0x1a7600, int, s16, int)(h, (s16)prio, 0);
+        FN(int, 0x1a74c0, int, float, int)(h, 0.0f, 0);          /* hold the animation */
+        for (int o = 1; o <= 7; o++) {
+            FN(int, 0x1a7be0, int, int)(h, o);
+            Pair *m = NULL; int n = FN(int, 0x1a6350, int, int, Pair**)(h, o, &m);
+            for (int i = 0; i < n && m; i++) no_quad(&m[i]);
+        }
+        *ph = h;
+    }
+    int h = *ph;
+    Pair *q = NULL;
+    int n = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
+    if (n < 8 || !q) { FN(int, 0x1a5b30, int, int)(h, 0); return; }
+    if (scale < 0.2f) scale = 0.2f;
+    const float K = DG_K * scale;
+    if (level < 0) level = 0; if (level > 1) level = 1;
+    u32 v = (u32)(0x80 * level + 0.5f), fc = 0x80000000u | v * 0x010101u, sc = 0x80000000u;
+    int sec = tenths / 10, t = tenths % 10;
+    if (sec > 99) sec = 99;
+    /* native units, from the tens digit's left edge: tens 0, units 13, ticks 27 / 30, tenths 34; 49 wide, 10 high */
+    #define R(x) ((int)((x) * K + ((x) < 0 ? -0.5f : 0.5f)))
+    int k = 0;
+    struct { float x; int d; } g[3] = { { 0, sec >= 10 ? sec / 10 : -1 }, { 13, sec % 10 }, { 34, t } };
+    for (int i = 0; i < 3; i++) {
+        if (g[i].d < 0) { no_quad(&q[k++]); no_quad(&q[k++]); continue; }
+        int u = g_dg_u[g[i].d][0], w = g_dg_u[g[i].d][1];
+        set_quad(&q[k++], R(g[i].x + 1), R(1), R(g[i].x + 16), R(11), u, w, u + 30, w + 20, sc, sc);
+        set_quad(&q[k++], R(g[i].x), R(0), R(g[i].x + 15), R(10), u, w, u + 30, w + 20, fc, fc);
+    }
+    set_quad(&q[k++], R(27), R(0), R(31), R(5), 130, 58, 138, 68, fc, fc);
+    set_quad(&q[k++], R(30), R(0), R(34), R(5), 130, 58, 138, 68, fc, fc);
+    for (; k < n; k++) no_quad(&q[k]);
+    #undef R
+    root_scale(h, &g_root_digits, 1.0f / DG_K);
+    /* the sequence's sprite sits at its origin; figures 49 x 10 units at scale 1 */
+    FN(int, 0x1a7660, int, float, float)(h, right - 49.0f * scale, cy - 5.0f * scale);
+    FN(int, 0x1a5b30, int, int)(h, show);
+}
+int hud_digits_quads(int h, void *out) { return FN(int, 0x1a6350, int, int, void*)(h, 1, out); }
+
 /* The context prompt (cmd+0x60 bit 0x40000, plate at cmd+0x298) is the save point's: command 0x12e "Save". */
 static int at_save_point(u8 *cmd) {
     if (!cmd || !(*(u32*)(cmd + 0x60) & 0x40000)) return 0;
