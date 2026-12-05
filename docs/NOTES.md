@@ -1746,3 +1746,11 @@ not hidden, not wiped from the history, so the game sees it held on - no press, 
 taken.  Let go, it leaves the set (pressed again with the list up: the list's).  When the list goes such a button is
 not blocked (it never was hidden); one pressed while the list was up is, as before.  It does not count against an L1
 tap.  A button pressed in the same frame as L1 is a press: the list's.  Tests in t_shortcut.
+
+## Offer time in figures (2026-12-05; style.c style_frame, `[Style] OfferTime`)
+Asked for: besides the bar, the offer's time left as seconds and tenths (16"0) at the right end of the plate.  A second
+instance of the plate's layout (bc01_00 layout 7) with its plate node 0x5a hidden, so only the name node (0) shows,
+in the game's font; its text the time (ticks / 6 = tenths, set when it changes), placed at the plate's place +
+OfferTimeX (62) / OfferTimeY, priority 11 like the plate (made after it: drawn over it).  Shown while a style or
+finisher offer runs, not in the "taken" flash; goes with the plate.  Darkened with the plate while the shortcut list
+is up.  Not checked in a test (needs the layout files): the place, and that the font has the " sign, in game.

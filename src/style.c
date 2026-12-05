@@ -51,6 +51,7 @@ extern int g_debug;
 #define L2D_ReplaceNodeSeq(h, n, sq, id, c) FN(int, 0x1a7fb0, int, u16, int, u16, int)(h, n, sq, id, c)
 #define L2D_SetColor(h, c)                FN(int, 0x1a73f0, int, u32, int)(h, c, 0)
 #define L2D_SetNodeColor(h, n, c)         FN(int, 0x1a7c30, int, u16, u32, int)(h, n, c, 1)
+#define L2D_ShowNode(h, n, on)            FN(int, 0x1a5b80, int, u16, int)(h, n, on)
 
 /* draw priority of the offer and its timer bar: under the Magic / Items / D-Link lists and their headers (12, the row
    under the cursor 13), which can grow tall enough to reach it, and over the command menu (5 / 7) */
@@ -61,6 +62,8 @@ static int   c_keep = 1;                /* an offer that runs out leaves the pla
 static int   c_air_change = 1;          /* a Command Style starts in the air too, instead of after falling to the ground */
 static u32   c_bar_col = 0x8020a0ff;    /* timer bar tint: orange (style) */
 static u32   c_fin_col = 0x80ffc020;    /* ... light blue (finisher) */
+static int   c_time = 1;                /* the time left in figures (16"0) at the plate's right end */
+static float c_time_x = 62, c_time_y = 0;   /* ... where: from the plate's place, in the units of its name */
 
 static int   g_active;                  /* an offer is up */
 static u8   *g_cmd;                     /* ... on this command object */
@@ -69,6 +72,8 @@ static int   g_cand;                    /* the style offered (command id) */
 static float g_flash;                   /* ticks left of the "accepted" flash */
 static int   g_plate, g_plate_cand, g_plate_kind, g_bar;
 static int   g_plate_dim;               /* the plate that was darkened last frame (put back once when that ends) */
+static int   g_time, g_time_tenths = -1, g_time_dim;   /* the figures: an instance of the plate's layout with only
+                                                          its name node shown, its text the time; tenths shown */
 static int   g_fin;                     /* a finisher offer is up */
 static u8   *g_fin_cmd;
 static float g_fin_left, g_fin_total;
@@ -174,7 +179,8 @@ static const char *style_name(int id) {
     if (g && g[0]) return g;
     return (id >= 0x152 && id <= 0x160) ? en[id - 0x152] : "Style";
 }
-static void plate_destroy(void) { if (g_plate > 0) L2D_Destroy(g_plate); g_plate = 0; g_plate_cand = 0; }
+static void time_destroy(void) { if (g_time > 0) L2D_Destroy(g_time); g_time = 0; g_time_tenths = -1; g_time_dim = 0; }
+static void plate_destroy(void) { if (g_plate > 0) L2D_Destroy(g_plate); g_plate = 0; g_plate_cand = 0; time_destroy(); }
 static int plate_alive(void) { l2d_live(&g_plate); return g_plate > 0 && L2D_GetControl(g_plate) != 8; }
 /* the offer plate and its timer go whatever the settings (the HUD is being torn down) */
 void style_shutdown(void) { plate_destroy(); hud_timer_bar(&g_bar, 0, 0, 0, 0, -1, 0, 0, 0); g_active = 0; g_fin = 0; g_flash = 0; }
@@ -237,6 +243,31 @@ void style_frame(u8 *cmd, int hud, float x, float y) {
     if (dim) { u32 o = bc & 0xff000000u; for (int sh = 0; sh < 24; sh += 8) o |= (u32)((bc >> sh & 0xff) * lv + 0.5f) << sh; bc = o; }
     if (frac >= 0) hud_timer_bar(&g_bar, x + 16.0f, y + 16.6f, 84.0f, 2.6f, frac, bc, OFFER_PRIO, hud);
     else hud_timer_bar(&g_bar, 0, 0, 0, 0, -1, 0, 0, 0);
+    /* the time left in figures, seconds and tenths (16"0), in the game's font: a second instance of the plate's
+       layout (7) with its plate node (0x5a) hidden, so only the name node (0) shows, its text the time; set where
+       the name would be, moved right by OfferTimeX.  Only while the offer runs (not in the "taken" flash). */
+    float left = g_active ? g_left : g_fin ? g_fin_left : -1;
+    if (c_time && left >= 0) {
+        l2d_live(&g_time);
+        if (g_time <= 0 || L2D_GetControl(g_time) == 8) {
+            int file = G(int, 0x10f9ed48);
+            G(u8, 0x8f88028) = 0; G(u8, 0x8f8802a) = 0;                 /* created hidden, HUD group */
+            g_time = L2D_CreateLayout(file, 7, 0); g_time_tenths = -1; g_time_dim = 0;
+            if (g_time <= 0) { g_time = 0; return; }
+            L2D_ShowNode(g_time, 0x5a, 0);
+            L2D_SetPriority(g_time, OFFER_PRIO);
+        }
+        int t = (int)(left / 6.0f);                                     /* ticks (60 a second) -> tenths */
+        if (t < 0) t = 0;
+        if (t != g_time_tenths) {
+            char b[16]; snprintf(b, sizeof b, "%d\"%d", t / 10, t % 10);
+            L2D_SetNodeText(g_time, 0, b);
+            g_time_tenths = t;
+        }
+        L2D_SetPos(g_time, x + c_time_x, y + c_time_y);
+        if (dim || g_time_dim) { L2D_SetColor(g_time, lc); L2D_SetNodeColor(g_time, 0, tc); g_time_dim = dim; }
+        L2D_Show(g_time, hud);
+    } else time_destroy();
 }
 
 /* 28ac22 in 28a950, the start of state 0x19 (style change; also finisher-type and D-Link changes): rax = 264a10,
@@ -266,6 +297,8 @@ int style_check(void) {
     c_seconds = ini_f("Seconds", c_seconds);
     c_keep = (int)ini_f("KeepStyle", (float)c_keep);
     c_air_change = (int)ini_f("AirChange", (float)c_air_change);
+    c_time = (int)ini_f("OfferTime", (float)c_time);
+    c_time_x = ini_f("OfferTimeX", c_time_x); c_time_y = ini_f("OfferTimeY", c_time_y);
     if (c_seconds < 0.5f) c_seconds = 0.5f;
     if (c_air_change && memcmp(g_base + S_style_air.rva, S_style_air.bytes, S_style_air.len) != 0) { LOG("style: site 28ac22 does not match"); c_air_change = 0; }
     if (!c_on) return 1;
@@ -285,7 +318,7 @@ void style_apply(void) {
     patch_bytes(0x236d98, jne_attack, nops, 6, "attack with a finisher available");
 }
 
-void style_own(char *out, int n) { own_add(out, n, "offer", g_plate); own_add(out, n, "offertimer", g_bar); }
+void style_own(char *out, int n) { own_add(out, n, "offer", g_plate); own_add(out, n, "offertimer", g_bar); own_add(out, n, "offertime", g_time); }
 #ifndef _WIN32      /* offline test access */
 u64 test_style_decide(Ctx *c) { return style_decide(c); }
 int *test_style_active(void) { return &g_active; }
