@@ -1763,5 +1763,5 @@ Here: one instance of sequence 0x39, held, every object private and emptied; obj
 frame as mp.c's timer bar does (4 sprite units a screen unit, root_scale): tens, units, tenths (black copy one unit
 down-right, then the digit) and the two ticks, spaced as the time layout (13 apart, ticks +14 / +17 after the units,
 tenths +21): 49 x 10 at size 1.  OfferTimeX / Y = right end / middle from the plate's place (98 / 8.5), OfferTimeSize
-0.6.  Leading 0 left out; capped at 99.  Dimmed with the plate (vertex colour) while the shortcut list is up.  Test
+0.6.  Leading 0 left out; capped at 99.  In game (first look): the digits came out dark - the texture's digits are grey 128 (US_p00common_arc7.png, num_01's sheet at 2x) and the black copy seemed to lie over them (read from the screenshot: the earlier quad of a sprite drawn over the later one); now the digit first, white (vertex ff = grey doubled), the copy after; and further right (OfferTimeX 112).  Dimmed with the plate (vertex colour) while the shortcut list is up.  Test
 t_offertime on the real num_01.l2d (BBS_NUM_L2D).  The look and the place to be checked in game.

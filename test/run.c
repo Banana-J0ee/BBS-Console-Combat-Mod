@@ -4105,24 +4105,24 @@ static void t_offertime(void) {
     Pair *q = NULL; int c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
     CHECK(c == 8 && q, "object 1: 8 quads (%d)", c);
     if (c == 8 && q) {
-        CHECK(q[1].p->u0 == 4 && q[1].p->v0 == 58 && q[1].p->u1 == 34 && q[1].p->v1 == 78, "tens: 1 (%d,%d)", q[1].p->u0, q[1].p->v0);
-        CHECK(q[3].p->u0 == 36 && q[3].p->v0 == 78, "units: 6 (%d,%d)", q[3].p->u0, q[3].p->v0);
-        CHECK(q[5].p->u0 == 4 && q[5].p->v0 == 78, "tenths: 5 (%d,%d)", q[5].p->u0, q[5].p->v0);
+        CHECK(q[0].p->u0 == 4 && q[0].p->v0 == 58 && q[0].p->u1 == 34 && q[0].p->v1 == 78, "tens: 1 (%d,%d)", q[0].p->u0, q[0].p->v0);
+        CHECK(q[2].p->u0 == 36 && q[2].p->v0 == 78, "units: 6 (%d,%d)", q[2].p->u0, q[2].p->v0);
+        CHECK(q[4].p->u0 == 4 && q[4].p->v0 == 78, "tenths: 5 (%d,%d)", q[4].p->u0, q[4].p->v0);
         CHECK(q[6].p->u0 == 130 && q[7].p->u0 == 130 && q[6].g->x0 == 27 * 4 && q[7].g->x0 == 30 * 4, "the two ticks of \" (%d %d)", q[6].g->x0, q[7].g->x0);
-        CHECK(q[0].p->col[0] == 0x80000000u && q[1].p->col[0] == 0x80808080u && q[0].g->x0 == 4 && q[1].g->x0 == 0, "a black copy one unit down-right, then the digit");
-        CHECK(q[5].g->x0 == 34 * 4 && q[5].g->x1 == 49 * 4 && q[5].g->y1 == 40, "tenths at 34, 15 x 10");
+        CHECK(q[0].p->col[0] == 0x80ffffffu && q[1].p->col[0] == 0x80000000u && q[0].g->x0 == 0 && q[1].g->x0 == 4, "the digit white (grey doubled), then a black copy one unit down-right");
+        CHECK(q[4].g->x0 == 34 * 4 && q[4].g->x1 == 49 * 4 && q[4].g->y1 == 40, "tenths at 34, 15 x 10");
     }
     for (int o = 2; o <= 7; o++) { Pair *m = NULL; int k = FN(int, 0x1a6350, int, int, Pair**)(h, o, &m);
         int empty = 1; for (int i = 0; i < k && m; i++) if (m[i].g->x0 || m[i].g->x1 || m[i].g->y0 || m[i].g->y1) empty = 0;
         CHECK(empty, "object %d emptied", o); }
     hud_timer_digits(&h, 100, 50, 0.5f, 95, 0.5f, 11, 1);
     c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
-    CHECK(c == 8 && q && q[0].g->x1 == 0 && q[1].g->x1 == 0 && q[3].p->u0 == 4 && q[3].p->v0 == 98, "9\"5: no leading 0, units 9");
-    CHECK(q[3].p->col[0] == 0x80404040u && q[2].p->col[0] == 0x80000000u, "half brightness: the digits dimmed, the black copy as it is (%08x)", q[3].p->col[0]);
-    CHECK(q[3].g->x0 == 13 * 2, "size 0.5: 13 units -> %d sprite units at 4 a unit", q[3].g->x0);
+    CHECK(c == 8 && q && q[0].g->x1 == 0 && q[1].g->x1 == 0 && q[2].p->u0 == 4 && q[2].p->v0 == 98, "9\"5: no leading 0, units 9");
+    CHECK(q[2].p->col[0] == 0x80808080u && q[3].p->col[0] == 0x80000000u, "half brightness: the digits dimmed, the black copy as it is (%08x)", q[2].p->col[0]);
+    CHECK(q[2].g->x0 == 13 * 2, "size 0.5: 13 units -> %d sprite units at 4 a unit", q[3].g->x0);
     hud_timer_digits(&h, 100, 50, 1, 999, 1, 11, 1);
     c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
-    CHECK(q[1].p->u0 == 4 && q[1].p->v0 == 98 && q[3].p->u0 == 4 && q[3].p->v0 == 98, "past 99 s: 99");
+    CHECK(q[0].p->u0 == 4 && q[0].p->v0 == 98 && q[2].p->u0 == 4 && q[2].p->v0 == 98, "past 99 s: 99");
     int keep = h;
     hud_timer_digits(&h, 0, 0, 1, -1, 1, 0, 0);
     CHECK(h == 0 && FN(u8*, 0x1a5fd0, int)(keep) == NULL, "removed");

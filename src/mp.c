@@ -1189,7 +1189,7 @@ void hud_timer_bar(int *ph, float left, float top, float w, float hgt, float fra
    sequence 0x32 has one object per digit, 0..9, each one quad of 15 x 10 units (30 x 20 texels); 0x38 is the tick of
    the time layout's ' and " (4 x 5).  One instance of the time layout's plate sequence (0x39, "time_count": object 1
    of 8 quads, objects 2..7 more) is the canvas: every object made private and emptied, object 1's quads rewritten:
-   tens and units of the seconds and the tenths (each a black copy one unit down-right, then the digit), and the two
+   tens and units of the seconds and the tenths (each the digit, white, then a black copy one unit down-right), and the two
    ticks of ".  Spacing as the game's time layout: digits 13 apart, the ticks 14 and 17 after the units, the tenths
    21 after them.  `right` / `cy` = right end and vertical middle of the figures on screen; `level` = brightness
    (1 as is); tenths < 0 removes it.  A leading 0 of the seconds is left out. */
@@ -1237,7 +1237,8 @@ void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, f
     if (scale < 0.2f) scale = 0.2f;
     const float K = DG_K * scale;
     if (level < 0) level = 0; if (level > 1) level = 1;
-    u32 v = (u32)(0x80 * level + 0.5f), fc = 0x80000000u | v * 0x010101u, sc = 0x80000000u;
+    /* the digits are grey (128) in the texture: doubled they are white */
+    u32 v = (u32)(0xff * level + 0.5f), fc = 0x80000000u | v * 0x010101u, sc = 0x80000000u;
     int sec = tenths / 10, t = tenths % 10;
     if (sec > 99) sec = 99;
     /* native units, from the tens digit's left edge: tens 0, units 13, ticks 27 / 30, tenths 34; 49 wide, 10 high */
@@ -1247,8 +1248,10 @@ void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, f
     for (int i = 0; i < 3; i++) {
         if (g[i].d < 0) { no_quad(&q[k++]); no_quad(&q[k++]); continue; }
         int u = g_dg_u[g[i].d][0], w = g_dg_u[g[i].d][1];
-        set_quad(&q[k++], R(g[i].x + 1), R(1), R(g[i].x + 16), R(11), u, w, u + 30, w + 20, sc, sc);
+        /* the digit, then its black copy: in a sprite the earlier quad is drawn over the later one (the first
+           build had them the other way round and the copy covered the digit) */
         set_quad(&q[k++], R(g[i].x), R(0), R(g[i].x + 15), R(10), u, w, u + 30, w + 20, fc, fc);
+        set_quad(&q[k++], R(g[i].x + 1), R(1), R(g[i].x + 16), R(11), u, w, u + 30, w + 20, sc, sc);
     }
     set_quad(&q[k++], R(27), R(0), R(31), R(5), 130, 58, 138, 68, fc, fc);
     set_quad(&q[k++], R(30), R(0), R(34), R(5), 130, 58, 138, 68, fc, fc);
