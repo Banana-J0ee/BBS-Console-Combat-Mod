@@ -2853,9 +2853,9 @@ static void t_shortcut(void) {
       pad(CIR, CIR); CHECK(!sc_held() && (G(u32, 0x8f64930) & CIR) && (G(u32, 0x8f64934) & CIR), "circle without L1: the game's");
       pad(CIR, 0);
       pad(PAD_L1 | CIR, PAD_L1);
-      CHECK(sc_held() && sc_want() < 0 && !(G(u32, 0x8f64930) & CIR), "circle held, then L1: the list comes up, no shortcut is used");
-      pad(PAD_L1 | CIR, CIR); pad(PAD_L1 | CIR, CIR);
-      CHECK(sc_want() < 0, "still held: still nothing, whatever the game's count says");
+      CHECK(sc_held() && sc_want() < 0 && (G(u32, 0x8f64930) & CIR) && !(G(u32, 0x8f64934) & CIR), "circle held, then L1: the list comes up, no shortcut is used, circle still held for the game (a glide goes on)");
+      pad(PAD_L1 | CIR, 0); pad(PAD_L1 | CIR, CIR);
+      CHECK(sc_want() < 0 && (G(u32, 0x8f64930) & CIR) && !(G(u32, 0x8f6493c) & CIR), "still held: still nothing, still the game's, no repeat");
       test_menu_step(cmd);
       CHECK(*(u16*)(cmd + 0x80) == 0, "and nothing was queued");
       pad(PAD_L1, 0); pad(PAD_L1 | CIR, CIR);
@@ -2871,7 +2871,13 @@ static void t_shortcut(void) {
       CHECK(!(G(u32, 0x8f64930) & CIR) && (G(u32, 0x8f64930) & PAD_TRI) && (G(u32, 0x8f64934) & PAD_TRI), "another button pressed meanwhile is the game's");
       pad(0, 0); pad(CIR, CIR);
       CHECK((G(u32, 0x8f64930) & CIR) && (G(u32, 0x8f64934) & CIR), "let go and pressed again: the game's");
-      pad(0, 0); *(u64*)(cmd + 0x80) = 0; }
+      /* held through the whole showing: the game's all along, not blocked when the list goes */
+      pad(CIR, 0); pad(PAD_L1 | CIR, PAD_L1); pad(PAD_L1 | CIR, 0); pad(CIR, 0);
+      CHECK(!sc_held() && (G(u32, 0x8f64930) & CIR) && sc_want() < 0, "circle held through the list: still the game's after it");
+      /* pressed in the same frame as L1: a press, the list's */
+      pad(0, 0); pad(PAD_L1 | CIR, PAD_L1 | CIR);
+      CHECK(sc_want() == 0 && !(G(u32, 0x8f64930) & CIR), "circle pressed with L1: its shortcut");
+      sc_done(); pad(0, 0); *(u64*)(cmd + 0x80) = 0; }
     /* a tap of L1 (camera behind the character / next target) is reported on release */
     pad(PAD_L1, PAD_L1); CHECK(!test_sc_tap(), "nothing on the press");
     pad(PAD_L1, 0); pad(PAD_L1, 0); pad(0, 0); CHECK(test_sc_tap() == 1, "tap on release");

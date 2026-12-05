@@ -162,9 +162,14 @@ static int can_show(void) {
    that count here made a button held BEFORE L1 use its shortcut the moment the list came up (and a held button
    repeat it).  Presses are counted here instead, from the buttons as the pad gives them, frame to frame.
    The other way round: a button still down when the list goes away would look freshly pressed to the game for the
-   same reason, and attack; it stays hidden from the game until it is let go. */
+   same reason, and attack; it stays hidden from the game until it is let go.
+   A button already held when the list comes up (circle for a glide, say) stays the game's while it is held: it is
+   neither hidden nor in the history wipe, so the game sees it held on and on - no press, no let-go - and what it
+   was doing goes on (before, the list cut it: the glide ended).  It is no shortcut (not a press here); only its
+   auto-repeat is taken.  Let go, it is out: pressed again with the list up it is the list's. */
 static u32 g_face_prev;                 /* face buttons (and the d-pad) down last frame */
 static u32 g_face_block;                /* down while the list was shown and not let go since: not the game's */
+static u32 g_face_pass;                 /* held since before the list came up and not let go since: the game's */
 static void hide_face(u32 m) {
     PAD_HELD &= ~m; PAD_EDGE &= ~m; PAD_CHG &= ~m; PAD_REP &= ~m;
     u32 i = G(u32, 0x8f64954) & 7;                                     /* this frame's entries of the pad history */
@@ -178,8 +183,9 @@ static void pad_frame(void) {
         g_r2_prev = r2;
     }
     u32 mine = B_FACE | (c_sets > 1 ? B_DPAD : 0);                     /* the buttons the list takes while it is up */
-    u32 face = PAD_HELD & mine, press = face & ~g_face_prev;
+    u32 prev = g_face_prev, face = PAD_HELD & mine, press = face & ~prev;
     g_face_prev = face;
+    int was = g_active;
     if (held & B_L1) {
         if (g_l1 < 100000) g_l1++;
         if (held & B_R1) g_l1_used = 1;
@@ -190,12 +196,17 @@ static void pad_frame(void) {
     g_active = c_on && (held & B_L1) && !shotlocking() && can_show();
     if (!g_active) {
         sc_done();
+        g_face_pass = 0;
         g_face_block &= face;                                           /* let go: the game's again */
         if (g_face_block) hide_face(g_face_block);
         return;
     }
-    g_face_block = face;
-    if (face) g_l1_used = 1;
+    /* coming up: what was down last frame and the game's then (not still blocked from an earlier showing) goes on
+       being the game's; afterwards a button leaves that set when it is let go */
+    if (!was) g_face_pass = face & prev & ~g_face_block;
+    g_face_pass &= face;
+    g_face_block = face & ~g_face_pass;
+    if (face & ~g_face_pass) g_l1_used = 1;
     if (g_want_t > 0 && --g_want_t == 0) g_want = -1;
     if (press & B_DPAD) {                                               /* the other set */
         g_page ^= 1; sc_done();
@@ -203,7 +214,8 @@ static void pad_frame(void) {
         if (g_debug) LOG("shortcuts: set %d", g_page + 1);
     }
     for (int r = 0; r < SC_ROWS; r++) if (press & row_bit[r]) { g_want = r; g_want_t = c_buffer; break; }
-    hide_face(mine);
+    hide_face(mine & ~g_face_pass);
+    PAD_REP &= ~g_face_pass;                                            /* held on: no repeats while the list is up */
 }
 static void MSABI pad_hook(float dt) {
     FN(void, 0xed040, float)(dt);

@@ -1735,3 +1735,14 @@ style_frame, its timer bar's tint scaled too.  The plate: L2D_SetColor at Shortc
 colour ShortcutDimText divided by that level (it is multiplied by the layout's colour), so it ends at 404040.  Put
 back once (ffffffff / ff808080) on the first frame without the list.  The game's plate update (204880) never sets a
 plate's layout colour itself.  Test in t_shortcut (the colours); the look to be checked in game.
+
+## Held buttons go on under the shortcut list (2026-12-05; shortcut.c pad_frame, g_face_pass)
+Reported: gliding (circle held), L1 brought the list up and the glide ended.  The list took all face buttons (and the
+d-pad with two sets) from every pad word and from this frame's history entry, held ones too: to the game, let go.
+The game's checks all read the held / edge / repeat words or the 8-entry history (1400ecca0 .. ecd90; 8f64958 held,
+8f64978 edge, index 8f64954), and "pressed" = held now, not in last frame's entry.  Now a button down the frame
+before the list comes up (and not still blocked from an earlier showing) is left the game's while it stays down:
+not hidden, not wiped from the history, so the game sees it held on - no press, no let-go - and only its repeat is
+taken.  Let go, it leaves the set (pressed again with the list up: the list's).  When the list goes such a button is
+not blocked (it never was hidden); one pressed while the list was up is, as before.  It does not count against an L1
+tap.  A button pressed in the same frame as L1 is a press: the list's.  Tests in t_shortcut.
