@@ -1790,8 +1790,8 @@ other modules ("stack in other modules: X+off ...").
 Owner: it happens only when going to the title screen while a Command Style or finisher offer is up; 1.12 does it
 too (not new in 1.13; the 1.12 run logged no exception at all).  1.13's log: c00000fd in clr.dll +5f8bc0 (a stack
 probe ~1 MB deep), a pointer to style.c's g_time on the stack.  Added (debug channel on = bbskh2_debug.txt present):
-- the texture guard is on (guard.c, as if TextureGuard=1): a 2D node about to draw from a freed file is logged
-  (which layout / sequence, the mod's handles) and not drawn;
+- (taken back at the owner's request: the texture guard stays on only when the ini says TextureGuard=1, as in the
+  release - not with the debug channel;)
 - every other exception (first 40) is noted with its module, offset and thread - a C++ throw (e06d7363), a .NET
   exception (e0434352), a fail-fast (c0000409) or heap corruption (c0000374) with the offer's state;
 - the player gauge's destructor (the HUD torn down) logs the mod's handles; style_shutdown logs the offer's state when
