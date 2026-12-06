@@ -184,7 +184,18 @@ static void time_destroy(void) { hud_timer_digits(&g_time, 0, 0, 1, -1, 1, 0, 0)
 static void plate_destroy(void) { if (g_plate > 0) L2D_Destroy(g_plate); g_plate = 0; g_plate_cand = 0; time_destroy(); }
 static int plate_alive(void) { l2d_live(&g_plate); return g_plate > 0 && L2D_GetControl(g_plate) != 8; }
 /* the offer plate and its timer go whatever the settings (the HUD is being torn down) */
-void style_shutdown(void) { plate_destroy(); hud_timer_bar(&g_bar, 0, 0, 0, 0, -1, 0, 0, 0); g_active = 0; g_fin = 0; g_flash = 0; }
+/* the offer's state, for the log (the HUD torn down, a crash) */
+void style_report(const char *when) {
+    LOG("%s style offer: %s%s%s flash %.0f, cand %x, cmd %p fin cmd %p, left %.0f / %.0f ticks, plate %d (kind %d) bar %d time %d",
+        when, g_active ? "style offered" : "no style", g_fin ? ", finisher offered" : "", c_on ? "" : " (off)", g_flash, g_cand,
+        (void*)g_cmd, (void*)g_fin_cmd, g_active ? g_left : g_fin_left, g_active ? g_total : g_fin_total, g_plate, g_plate_kind, g_bar, g_time);
+}
+void style_shutdown(void) {
+    if (g_active || g_fin || g_flash > 0 || g_plate > 0 || g_bar > 0 || g_time > 0) style_report("HUD torn down with");
+    plate_destroy(); hud_timer_bar(&g_bar, 0, 0, 0, 0, -1, 0, 0, 0); g_active = 0; g_fin = 0; g_flash = 0;
+    g_cmd = NULL; g_fin_cmd = NULL;
+    if (g_debug) LOG("style: offer state cleared (plate %d bar %d time %d)", g_plate, g_bar, g_time);
+}
 
 /* once per frame; (x, y) = where a prompt plate goes */
 void style_frame(u8 *cmd, int hud, float x, float y) {

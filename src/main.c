@@ -122,6 +122,7 @@ static void l2d_crash_report(CONTEXT *c) {
         }
     }
 }
+extern int g_debug;
 /* Which module an address is in: its file name (no folder) and the offset into it; 0 when none. */
 static int mod_of(u64 a, char *name, int n, u64 *off) {
     HMODULE m = NULL;
@@ -135,6 +136,26 @@ static int mod_of(u64 a, char *name, int n, u64 *off) {
 }
 static LONG CALLBACK veh(EXCEPTION_POINTERS *ep) {
     DWORD code = ep->ExceptionRecord->ExceptionCode;
+    /* with the debug channel on, every other exception is noted too (the first 40): a crash that ends in another
+       module (the title-screen crash ended in clr.dll) may start with one the report below does not look at */
+    if (g_debug && code != 0x406d1388 && code != 0x40010006 && code != 0x4001000a && code != DBG_PRINTEXCEPTION_WIDE_C &&
+        code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION && code != EXCEPTION_PRIV_INSTRUCTION &&
+        code != EXCEPTION_STACK_OVERFLOW && code != EXCEPTION_INT_DIVIDE_BY_ZERO) {
+        static volatile LONG seen;
+        if (InterlockedIncrement(&seen) <= 40) {
+            static volatile LONG busy2;
+            if (!InterlockedExchange(&busy2, 1)) {
+                char mn[96]; u64 off = 0; u64 ip = (u64)ep->ExceptionRecord->ExceptionAddress;
+                if (!mod_of(ip, mn, sizeof mn, &off)) snprintf(mn, sizeof mn, "?");
+                LOG("exception %08lx at %s +%llx (thread %lu, flags %lx, %lu params)%s", code, mn, (unsigned long long)off,
+                    GetCurrentThreadId(), ep->ExceptionRecord->ExceptionFlags, ep->ExceptionRecord->NumberParameters,
+                    code == 0xe06d7363 ? " - a C++ throw" : code == 0xe0434352 ? " - a .NET exception" : "");
+                if (code == 0xe0434352 || code == 0xe06d7363 || code == 0xc0000409 || code == 0xc0000374) style_report("   at that moment the");
+                InterlockedExchange(&busy2, 0);
+            }
+        }
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
     if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION &&
         code != EXCEPTION_PRIV_INSTRUCTION && code != EXCEPTION_STACK_OVERFLOW && code != EXCEPTION_INT_DIVIDE_BY_ZERO)
         return EXCEPTION_CONTINUE_SEARCH;
@@ -169,7 +190,9 @@ static LONG CALLBACK veh(EXCEPTION_POINTERS *ep) {
         line[n] = 0; if (got) LOG("   stack in other modules:%s", line);
     }
     l2d_crash_report(c);
-    { int fx = 0, sk = 0; guard_stats(&fx, &sk); if (fx || sk) LOG("   texture guard so far: %d put back, %d not drawn", fx, sk); }
+    { int fx = 0, sk = 0; guard_stats(&fx, &sk); LOG("   texture guard so far: %d put back, %d not drawn", fx, sk); }
+    style_report("  ");
+    LOG("   thread %lu", GetCurrentThreadId());
     InterlockedExchange(&busy, 0);
     return EXCEPTION_CONTINUE_SEARCH;
 }

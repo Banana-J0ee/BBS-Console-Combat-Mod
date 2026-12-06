@@ -246,9 +246,13 @@ static u64 MSABI lay_draw_hook(u8 *self, u64 a, u64 b, u64 c) {
 }
 
 /* ---- install ---- */
-extern char g_ini[MAX_PATH + 32];
+extern char g_ini[MAX_PATH + 32], g_dir[MAX_PATH];
 int guard_check(void) {
     char b[16]; GetPrivateProfileStringA("Safety", "TextureGuard", "0", b, sizeof b, g_ini); c_on = atoi(b);
+    if (!c_on) {                            /* with the debug channel on (bbskh2_debug.txt) the guard is on as well */
+        char p[MAX_PATH + 32]; snprintf(p, sizeof p, "%sbbskh2_debug.txt", g_dir);
+        if (GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES) { c_on = 1; LOG("safety: texture guard on for the debug channel (bbskh2_debug.txt)"); }
+    }
     if (!c_on) return 1;
     if (G(u64, VT_SEQ_DRAW) != (u64)(g_base + FN_SEQ_DRAW) || G(u64, VT_LAY_DRAW) != (u64)(g_base + FN_LAY_DRAW)) {
         LOG("2D draw vtable slots do not match"); return 0;

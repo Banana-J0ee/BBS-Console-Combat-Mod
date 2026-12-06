@@ -1530,6 +1530,7 @@ static void MSABI gauge_update_hook(u8 *g) {
 }
 static void *(MSABI *o_gauge_dtor)(u8 *g, u32 flags);
 static void *MSABI gauge_dtor_hook(u8 *g, u32 flags) {
+    if (g_debug) { char own[256]; mod_own_handles(own, sizeof own); LOG("HUD: player gauge %p destroyed (scene change / title); the mod's handles:%s", (void*)g, own[0] ? own : " none"); }
     bar_destroy();
     menu_shutdown();            /* nothing of the mod's HUD may outlive the gauge: its files can be unloaded next */
     return o_gauge_dtor(g, flags);

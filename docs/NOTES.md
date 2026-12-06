@@ -1785,3 +1785,15 @@ A crash on the way to the title screen (after a save): c00000fd stack overflow a
 deep (rax = probe address), outside the game - the log gave only offsets from the exe.  The handler now also logs
 the module the fault is in and its offset ("in module X +off"), and the first 16 words on the stack that point into
 other modules ("stack in other modules: X+off ...").
+
+## Title-screen crash: more logging (2026-12-06)
+Owner: it happens only when going to the title screen while a Command Style or finisher offer is up; 1.12 does it
+too (not new in 1.13; the 1.12 run logged no exception at all).  1.13's log: c00000fd in clr.dll +5f8bc0 (a stack
+probe ~1 MB deep), a pointer to style.c's g_time on the stack.  Added (debug channel on = bbskh2_debug.txt present):
+- the texture guard is on (guard.c, as if TextureGuard=1): a 2D node about to draw from a freed file is logged
+  (which layout / sequence, the mod's handles) and not drawn;
+- every other exception (first 40) is noted with its module, offset and thread - a C++ throw (e06d7363), a .NET
+  exception (e0434352), a fail-fast (c0000409) or heap corruption (c0000374) with the offer's state;
+- the player gauge's destructor (the HUD torn down) logs the mod's handles; style_shutdown logs the offer's state when
+  anything of it was alive, and now also forgets the command objects (g_cmd / g_fin_cmd);
+- the crash report logs the offer's state, the guard's counts and the thread.
