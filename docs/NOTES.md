@@ -1778,3 +1778,4 @@ end ~4.4 units further right at the same OfferTimeX, so OfferTimeX 102 keeps the
 the key.
 2026-12-06: shifted right again (OfferTimeX 107).
 2026-12-06: OfferTimeWidth 0.85 / OfferTimeHeight 1.15 (mp.c hud_timer_digits_shape): across and up factors on top of the size; the black copy stays one unit down-right.
+2026-12-06: OfferTimeWidth 0.8, OfferTimeHeight 1.35, OfferTimeX 104 (the 7 off the plate's arrow).
