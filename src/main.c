@@ -134,6 +134,14 @@ static int mod_of(u64 a, char *name, int n, u64 *off) {
     *off = a - (u64)m;
     return 1;
 }
+static LONG CALLBACK veh(EXCEPTION_POINTERS *ep);
+/* (Re)register the exception filter as the first one.  Another handler added later as "first" (clr.dll's) runs
+   before it; on the title-screen crash clr.dll's handler overflowed the stack on a fault this filter never saw. */
+void veh_first(void) {
+    static PVOID h;
+    if (h) RemoveVectoredExceptionHandler(h);
+    h = AddVectoredExceptionHandler(1, veh);
+}
 static LONG CALLBACK veh(EXCEPTION_POINTERS *ep) {
     DWORD code = ep->ExceptionRecord->ExceptionCode;
     /* with the debug channel on, every other exception is noted too (the first 40): a crash that ends in another
@@ -221,7 +229,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r) {
         }
         log_open();
         LOG("bbskh2 loading; exe base %p; settings %s", g_base, g_ini);
-        AddVectoredExceptionHandler(1, veh);
+        veh_first();
         char off[MAX_PATH + 32]; snprintf(off, sizeof off, "%sbbskh2_off.txt", g_dir);
         if (GetFileAttributesA(off) != INVALID_FILE_ATTRIBUTES) LOG("bbskh2_off.txt present: patches not applied");
         else {

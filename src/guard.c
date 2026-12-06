@@ -181,6 +181,11 @@ static int data_gone(const u8 *ctl) {
     s32 d = *(s32*)(ctl + 0x1c);
     return d > 0 && G(u8*, 0x8f87fd8) && !data_obj(d);
 }
+void l2d_note(const char *what, int h) {
+    u8 *c = inst_obj(h);
+    LOG("   %s: handle %d, controller %p, data handle %d%s, control %d", what, h, (void*)c, c ? *(s32*)(c + 0x1c) : -1,
+        c && data_gone(c) ? " (file gone)" : "", h > 0 ? FN(int, 0x1a60e0, int)(h) : -1);
+}
 int l2d_live(int *ph) {
     u8 *c = inst_obj(*ph);
     if (!c || !data_gone(c)) return 1;

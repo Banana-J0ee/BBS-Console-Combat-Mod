@@ -1797,3 +1797,10 @@ probe ~1 MB deep), a pointer to style.c's g_time on the stack.  Added (debug cha
 - the player gauge's destructor (the HUD torn down) logs the mod's handles; style_shutdown logs the offer's state when
   anything of it was alive, and now also forgets the command objects (g_cmd / g_fin_cmd);
 - the crash report logs the offer's state, the guard's counts and the thread.
+Run with TextureGuard=1 (log kept as bbs_kh2_dev/crash_title_guard_20261206_log.txt): the guard caught nothing (0 put
+back, 0 not drawn).  The HUD teardown with the offer up: plate 84, bar 85, time 86 alive; the crash came inside
+style_shutdown after the plate's destroy (plate already 0) and before the time's / bar's were cleared, i.e. in
+destroying the offer's standalone sequences (in 1.12: the timer bar).  No other exception was logged first: clr.dll's
+own vectored handler (registered later, also "first") runs before ours, and it is the one that overflowed.  Now
+(debug): the filter is registered first again when the HUD is torn down (veh_first), and style_shutdown notes each
+destroy before and after with the instance's controller, data handle, file state and control (l2d_note).

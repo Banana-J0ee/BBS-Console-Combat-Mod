@@ -86,6 +86,8 @@ void style_frame(u8 *cmd, int hud, float x, float y);    /* x, y: where a prompt
 int  style_prompt_active(void);
 int  style_prompt_shown(void);
 void style_report(const char *when);   /* the offer's state into the log */
+void veh_first(void);                  /* the crash filter first in line again (main.c) */
+void l2d_note(const char *what, int h);  /* debug: an instance's controller, control, data handle (guard.c) */
 int  menu_prompt_dim(u32 *lay, u32 *txt, float *lvl);   /* the shortcut list up: colours for a prompt that cannot be answered now */
 
 /* guard.c: 2D nodes whose texture is gone are not drawn with it (and the log says which) */

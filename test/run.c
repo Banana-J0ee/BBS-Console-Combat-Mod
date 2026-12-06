@@ -4084,6 +4084,7 @@ static void on_segv(int sig, siginfo_t *si, void *uc_) {
 }
 /* the offer's time in the menus' figures, on the real 2D-layout runtime (needs BBS_NUM_L2D = num_01.l2d of
    arc/pc/p00common.arc): digits from sequence 0x32, drawn into a private copy of sequence 0x39's object 1 */
+void veh_first(void) { }               /* main.c's (not linked here) */
 extern void dg_forget(void);
 extern void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, float level, int prio, int show);
 extern void hud_timer_digits_shape(float wx, float hy);

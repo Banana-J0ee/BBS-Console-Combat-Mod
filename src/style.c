@@ -191,8 +191,15 @@ void style_report(const char *when) {
         (void*)g_cmd, (void*)g_fin_cmd, g_active ? g_left : g_fin_left, g_active ? g_total : g_fin_total, g_plate, g_plate_kind, g_bar, g_time);
 }
 void style_shutdown(void) {
-    if (g_active || g_fin || g_flash > 0 || g_plate > 0 || g_bar > 0 || g_time > 0) style_report("HUD torn down with");
-    plate_destroy(); hud_timer_bar(&g_bar, 0, 0, 0, 0, -1, 0, 0, 0); g_active = 0; g_fin = 0; g_flash = 0;
+    int any = g_active || g_fin || g_flash > 0 || g_plate > 0 || g_bar > 0 || g_time > 0;
+    if (any) style_report("HUD torn down with");
+    /* debug: each step noted before and after (the title-screen crash happens in here) */
+    #define STEP(name, h, call) do { if (g_debug && any) l2d_note("destroying " name, h); call; if (g_debug && any) LOG("   " name " done"); } while (0)
+    STEP("plate", g_plate, { if (g_plate > 0) L2D_Destroy(g_plate); g_plate = 0; g_plate_cand = 0; });
+    STEP("time", g_time, time_destroy());
+    STEP("bar", g_bar, hud_timer_bar(&g_bar, 0, 0, 0, 0, -1, 0, 0, 0));
+    #undef STEP
+    g_active = 0; g_fin = 0; g_flash = 0;
     g_cmd = NULL; g_fin_cmd = NULL;
     if (g_debug) LOG("style: offer state cleared (plate %d bar %d time %d)", g_plate, g_bar, g_time);
 }
