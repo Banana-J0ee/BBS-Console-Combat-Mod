@@ -4086,6 +4086,7 @@ static void on_segv(int sig, siginfo_t *si, void *uc_) {
    arc/pc/p00common.arc): digits from sequence 0x32, drawn into a private copy of sequence 0x39's object 1 */
 extern void dg_forget(void);
 extern void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, float level, int prio, int show);
+extern void hud_timer_digits_shape(float wx, float hy);
 static void t_offertime(void) {
     const char *fn = getenv("BBS_NUM_L2D");
     if (!fn) { printf("  (skipped: BBS_NUM_L2D not set)\n"); return; }
@@ -4126,6 +4127,12 @@ static void t_offertime(void) {
     hud_timer_digits(&h, 100, 50, 1, 999, 1, 11, 1);
     c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
     CHECK(q[1].p->u0 == 4 && q[1].p->v0 == 98 && q[3].p->u0 == 4 && q[3].p->v0 == 98, "past 99 s: 99");
+    hud_timer_digits_shape(0.5f, 2);
+    hud_timer_digits(&h, 100, 50, 1, 165, 1, 11, 1);
+    c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
+    CHECK(q[3].g->x0 == 26 && q[3].g->x1 == 56 && q[3].g->y1 == 80 && q[2].g->x0 == 30 && q[2].g->y0 == 4 && q[2].g->y1 == 84,
+          "width 0.5, height 2: units at 13 x 0.5, 7.5 wide, 20 high; the copy still one unit down-right");
+    hud_timer_digits_shape(1, 1);
     int keep = h;
     hud_timer_digits(&h, 0, 0, 1, -1, 1, 0, 0);
     CHECK(h == 0 && FN(u8*, 0x1a5fd0, int)(keep) == NULL, "removed");

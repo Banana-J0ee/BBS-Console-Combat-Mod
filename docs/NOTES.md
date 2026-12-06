@@ -1777,3 +1777,4 @@ root); vertex colours back to neutral 80 (dim only); the black copy first again;
 end ~4.4 units further right at the same OfferTimeX, so OfferTimeX 102 keeps them where 106 had them.  Test checks
 the key.
 2026-12-06: shifted right again (OfferTimeX 107).
+2026-12-06: OfferTimeWidth 0.85 / OfferTimeHeight 1.15 (mp.c hud_timer_digits_shape): across and up factors on top of the size; the black copy stays one unit down-right.

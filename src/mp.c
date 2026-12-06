@@ -1201,6 +1201,11 @@ static int g_dg_ok = -1;
    whose colour is the game's front digits' (sequence 0x3b: fff0f0f0) - as root_scale does for a root.  The root
    (object 0) has scale keys of 0.85; the size is divided by that so OfferTimeSize is what it says. */
 #define DG_TINT 0xfff0f0f0u
+static float g_dg_wx = 1, g_dg_hy = 1;  /* width / height factors on top of the size (OfferTimeWidth / Height) */
+void hud_timer_digits_shape(float wx, float hy) {
+    g_dg_wx = wx < 0.3f ? 0.3f : wx > 3 ? 3 : wx;
+    g_dg_hy = hy < 0.3f ? 0.3f : hy > 3 ? 3 : hy;
+}
 static RootAnim g_dg_rec;
 static RootKey g_dg_key;
 static u8 *dg_obj(int h, int i) {
@@ -1281,7 +1286,11 @@ void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, f
     int sec = tenths / 10, t = tenths % 10;
     if (sec > 99) sec = 99;
     /* native units, from the tens digit's left edge: tens 0, units 13, ticks 27 / 30, tenths 34; 49 wide, 10 high */
+    /* X: widths and places across, times the width factor; Y: heights, times the height factor; the black copy
+       stays one unit down-right */
     #define R(x) ((int)((x) * K + ((x) < 0 ? -0.5f : 0.5f)))
+    #define X(x) R((x) * g_dg_wx)
+    #define Y(y) R((y) * g_dg_hy)
     int k = 0;
     struct { float x; int d; } g[3] = { { 0, sec >= 10 ? sec / 10 : -1 }, { 13, sec % 10 }, { 34, t } };
     for (int i = 0; i < 3; i++) {
@@ -1289,17 +1298,19 @@ void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, f
         int u = g_dg_u[g[i].d][0], w = g_dg_u[g[i].d][1];
         /* the black copy first, then the digit: the first quad of a sprite is drawn under (as the game's own
            two-quad digits, sequence 0xa) */
-        set_quad(&q[k++], R(g[i].x + 1), R(1), R(g[i].x + 16), R(11), u, w, u + 30, w + 20, sc, sc);
-        set_quad(&q[k++], R(g[i].x), R(0), R(g[i].x + 15), R(10), u, w, u + 30, w + 20, fc, fc);
+        set_quad(&q[k++], X(g[i].x) + R(1), R(1), X(g[i].x + 15) + R(1), Y(10) + R(1), u, w, u + 30, w + 20, sc, sc);
+        set_quad(&q[k++], X(g[i].x), 0, X(g[i].x + 15), Y(10), u, w, u + 30, w + 20, fc, fc);
     }
-    set_quad(&q[k++], R(27), R(0), R(31), R(5), 130, 58, 138, 68, fc, fc);
-    set_quad(&q[k++], R(30), R(0), R(34), R(5), 130, 58, 138, 68, fc, fc);
+    set_quad(&q[k++], X(27), 0, X(31), Y(5), 130, 58, 138, 68, fc, fc);
+    set_quad(&q[k++], X(30), 0, X(34), Y(5), 130, 58, 138, 68, fc, fc);
     for (; k < n; k++) no_quad(&q[k]);
     #undef R
+    #undef X
+    #undef Y
     dg_tint(h);
     FN(int, 0x1a7730, int, float)(h, 1.0f / (DG_K * dg_root_scale(h)));    /* the root's own 0.85 taken out */
     /* the sequence's sprite sits at its origin; figures 49 x 10 units at scale 1 */
-    FN(int, 0x1a7660, int, float, float)(h, right - 49.0f * scale, cy - 5.0f * scale);
+    FN(int, 0x1a7660, int, float, float)(h, right - 49.0f * scale * g_dg_wx, cy - 5.0f * scale * g_dg_hy);
     FN(int, 0x1a5b30, int, int)(h, show);
 }
 int hud_digits_quads(int h, void *out) { return FN(int, 0x1a6350, int, int, void*)(h, 1, out); }
