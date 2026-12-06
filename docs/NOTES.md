@@ -1776,3 +1776,4 @@ root); vertex colours back to neutral 80 (dim only); the black copy first again;
 (dg_root_scale) so OfferTimeSize is the real size - the figures 1/0.85 bigger than the build before and their right
 end ~4.4 units further right at the same OfferTimeX, so OfferTimeX 102 keeps them where 106 had them.  Test checks
 the key.
+2026-12-06: shifted right again (OfferTimeX 107).
