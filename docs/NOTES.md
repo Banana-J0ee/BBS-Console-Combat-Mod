@@ -1779,3 +1779,9 @@ the key.
 2026-12-06: shifted right again (OfferTimeX 107).
 2026-12-06: OfferTimeWidth 0.85 / OfferTimeHeight 1.15 (mp.c hud_timer_digits_shape): across and up factors on top of the size; the black copy stays one unit down-right.
 2026-12-06: OfferTimeWidth 0.8, OfferTimeHeight 1.35, OfferTimeX 104 (the 7 off the plate's arrow).
+
+## Crash log names the module (2026-12-06; main.c veh)
+A crash on the way to the title screen (after a save): c00000fd stack overflow at 7ffc28d68bc0, a stack probe ~1 MB
+deep (rax = probe address), outside the game - the log gave only offsets from the exe.  The handler now also logs
+the module the fault is in and its offset ("in module X +off"), and the first 16 words on the stack that point into
+other modules ("stack in other modules: X+off ...").

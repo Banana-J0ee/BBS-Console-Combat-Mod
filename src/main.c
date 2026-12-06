@@ -122,6 +122,17 @@ static void l2d_crash_report(CONTEXT *c) {
         }
     }
 }
+/* Which module an address is in: its file name (no folder) and the offset into it; 0 when none. */
+static int mod_of(u64 a, char *name, int n, u64 *off) {
+    HMODULE m = NULL;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)a, &m) || !m) return 0;
+    char full[MAX_PATH]; DWORD l = GetModuleFileNameA(m, full, sizeof full);
+    if (!l || l >= sizeof full) full[0] = 0;
+    const char *b = full; for (const char *p = full; *p; p++) if (*p == '\\' || *p == '/') b = p + 1;
+    snprintf(name, (size_t)n, "%s", *b ? b : "?");
+    *off = a - (u64)m;
+    return 1;
+}
 static LONG CALLBACK veh(EXCEPTION_POINTERS *ep) {
     DWORD code = ep->ExceptionRecord->ExceptionCode;
     if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION &&
@@ -134,6 +145,9 @@ static LONG CALLBACK veh(EXCEPTION_POINTERS *ep) {
     u8 *ip = (u8*)c->Rip;
     LOG("!! EXCEPTION %08lx at %p (rva %llx) info0=%llx info1=%llx", code, ip, (unsigned long long)(ip - g_base),
         (unsigned long long)ep->ExceptionRecord->ExceptionInformation[0], (unsigned long long)ep->ExceptionRecord->ExceptionInformation[1]);
+    { char mn[96]; u64 off = 0;                 /* the module the fault is in (the game, this mod, another dll) */
+      if (mod_of((u64)ip, mn, sizeof mn, &off)) LOG("   in module %s +%llx", mn, (unsigned long long)off);
+      else LOG("   in no module (code outside any dll)"); }
     LOG("   rax=%llx rbx=%llx rcx=%llx rdx=%llx rsi=%llx rdi=%llx rbp=%llx rsp=%llx", c->Rax, c->Rbx, c->Rcx, c->Rdx, c->Rsi, c->Rdi, c->Rbp, c->Rsp);
     LOG("   r8=%llx r9=%llx r10=%llx r11=%llx r12=%llx r13=%llx r14=%llx r15=%llx", c->R8, c->R9, c->R10, c->R11, c->R12, c->R13, c->R14, c->R15);
     u64 *sp = (u64*)c->Rsp; char line[900]; int n = 0;
@@ -144,6 +158,15 @@ static LONG CALLBACK veh(EXCEPTION_POINTERS *ep) {
             if (v >= (u64)g_base + 0x1000 && v < (u64)g_base + 0x632000) n += snprintf(line + n, sizeof line - n, " %llx", (unsigned long long)(v - (u64)g_base));
         }
         line[n] = 0; LOG("   stack rvas:%s", line);
+        /* return addresses on the stack in any module (who called what), first 16 */
+        n = 0; int got = 0;
+        for (int i = 0; i < nw && got < 16 && n < 800; i++) {
+            u64 v = sp[i]; char mn[64]; u64 off;
+            if (v < 0x10000 || (v >= (u64)g_base && v < (u64)g_base + 0x632000)) continue;
+            if (!mod_of(v, mn, sizeof mn, &off)) continue;
+            n += snprintf(line + n, sizeof line - n, " %s+%llx", mn, (unsigned long long)off); got++;
+        }
+        line[n] = 0; if (got) LOG("   stack in other modules:%s", line);
     }
     l2d_crash_report(c);
     { int fx = 0, sk = 0; guard_stats(&fx, &sk); if (fx || sk) LOG("   texture guard so far: %d put back, %d not drawn", fx, sk); }
