@@ -303,7 +303,14 @@ void style_frame(u8 *cmd, int hud, float x, float y) {
     int running = g_active || g_fin;                                   /* not in the "taken" flash */
     if (!plate_alive()) {
         back_destroy(); time_destroy();
-        if (running) { g_back = plate_make(kind); if (g_back > 0) shell_take(g_back, kind, 1); }   /* first: under */
+        if (running) {                                                  /* first: drawn under the plate */
+            g_back = plate_make(kind);
+            if (g_back > 0) {
+                shell_take(g_back, kind, 1);
+                L2D_SetNodeText(g_back, 0, "");                         /* no name / button of its own: the layout's */
+                L2D_SetNodeText(g_back, plate_node(kind), "");          /* placeholder text showed under the name */
+            }
+        }
         g_plate = plate_make(kind); g_plate_cand = 0; g_plate_kind = kind;
         if (g_plate <= 0) { g_plate = 0; back_destroy(); return; }
         L2D_SetNodeText(g_plate, plate_node(kind), "\xf5g");          /* the style button's icon */

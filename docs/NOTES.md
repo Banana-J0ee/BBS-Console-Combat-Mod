@@ -1833,3 +1833,4 @@ quads 80000000, every other quad empty, removed when the offer is taken.  hud_ti
 offer (the MP code keeps it).  Test t_offerdrain (both kinds; BBS_PLATE_L2D).
 Note: with BBS_PLATE_L2D set, t_menu's eight row-colour checks fail - already on 762b0d3 (PlatesSolid's alpha ff;
 those checks expect the game's alpha and had not been run with the file since).
+In game (first look): a jumble under the start of the name - the black copy's own placeholder text (the layout's default); its name and button texts are now set empty.
