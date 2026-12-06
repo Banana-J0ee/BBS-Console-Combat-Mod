@@ -60,8 +60,6 @@ static int   c_on = 1;
 static float c_seconds = 6.0f;          /* how long the offer stands */
 static int   c_keep = 1;                /* an offer that runs out leaves the player in the style he is in */
 static int   c_air_change = 1;          /* a Command Style starts in the air too, instead of after falling to the ground */
-static u32   c_bar_col = 0x8020a0ff;    /* timer bar tint: orange (style) */
-static u32   c_fin_col = 0x80ffc020;    /* ... light blue (finisher) */
 static int   c_time = 1;                /* the time left in the menus' figures (16"0) at the plate's right end */
 static float c_time_w = 0.8f, c_time_h = 1.35f;  /* ... narrower and taller than the menus' shape */
 static float c_time_x = 104, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its right end and middle, from the plate's
@@ -72,7 +70,7 @@ static u8   *g_cmd;                     /* ... on this command object */
 static float g_left, g_total;           /* ticks (60 per second) */
 static int   g_cand;                    /* the style offered (command id) */
 static float g_flash;                   /* ticks left of the "accepted" flash */
-static int   g_plate, g_plate_cand, g_plate_kind, g_bar;
+static int   g_plate, g_plate_cand, g_plate_kind, g_back;   /* g_back: the black copy under the plate */
 static int   g_plate_dim;               /* the plate that was darkened last frame (put back once when that ends) */
 static int   g_time;                    /* the figures (mp.c hud_timer_digits) */
 static int   g_fin;                     /* a finisher offer is up */
@@ -181,27 +179,109 @@ static const char *style_name(int id) {
     return (id >= 0x152 && id <= 0x160) ? en[id - 0x152] : "Style";
 }
 static void time_destroy(void) { hud_timer_digits(&g_time, 0, 0, 1, -1, 1, 0, 0); }
-static void plate_destroy(void) { if (g_plate > 0) L2D_Destroy(g_plate); g_plate = 0; g_plate_cand = 0; time_destroy(); }
+/* ---- the drain: the plate's coloured shell is cut from the right as the offer's time runs out; a black copy of the
+   plate underneath shows the emptied part ----
+   The plates (bc01_00 layout 7 + seq 0x197 on node 0x5a for a style, layout 9 node 1 for a finisher) draw their shell
+   from one area of the sheet: u 176..246, v 48..86 (5 quads 5..127 x 0..19: cap, two joins, one stretched texel
+   column, the arrow tip; a variant without the cap from 15), coloured by vertex colours (TL TR BL BR: style orange
+   800064ff -> red 800000ff, finisher yellow 80ffff00 -> red 80ff0000).  The name (node 0) and the button icon (the
+   plate node's text) are text, not sprites: the cut leaves them alone.  Which of the sequence's objects carry the
+   shell at control 0 is not known offline, so every quad from that area is taken, of every object of the node. */
+typedef struct { s16 x0, y0, x1, y1; u16 part, attr; } SGrp;
+typedef struct { s16 u0, v0, u1, v1; u32 col[4]; } SPart;
+typedef struct { SGrp *g; SPart *p; } SPair;
+typedef struct { SGrp *g; SPart *p; SGrp og; SPart op; } Shell;
+#define SH_MAX 96
+static Shell g_sh[SH_MAX];
+static int   g_sh_n, g_sh_x0, g_sh_x1, g_sh_b = -1;     /* quads kept, the shell's span, the cut applied last */
+static int is_shell(const SPart *p) { return p->u0 >= 176 && p->u1 <= 246 && p->u0 <= p->u1 && p->v0 >= 48 && p->v1 <= 86 && p->v0 < p->v1; }
+static int plate_node(int kind) { return kind == 1 ? 0x5a : 1; }
+/* every object of the plate node gets a private copy of its sprite; black = the back copy: its shell quads black, every
+   other quad (outlines, sparkles, the old circle) empty; else the shell quads are noted (originals) for the cut */
+static void shell_take(int h, int kind, int black) {
+    if (!black) { g_sh_n = 0; g_sh_x0 = 0x7fff; g_sh_x1 = -0x7fff; g_sh_b = -1; }
+    u16 node = (u16)plate_node(kind);
+    for (int o = 0; o < 32; o++) {
+        FN(int, 0x1a83f0, int, u16, int)(h, node, o);
+        SPair *q = NULL;
+        int n = FN(int, 0x1a6980, int, u16, int, SPair**)(h, node, o, &q);
+        for (int i = 0; i < n && q; i++) {
+            if (!is_shell(q[i].p)) {
+                if (black) { q[i].g->x0 = q[i].g->x1 = 0; q[i].g->y0 = q[i].g->y1 = 0; }
+                continue;
+            }
+            if (black) { for (int c = 0; c < 4; c++) q[i].p->col[c] = 0x80000000u; continue; }
+            if (g_sh_n >= SH_MAX) continue;
+            Shell *e = &g_sh[g_sh_n++];
+            e->g = q[i].g; e->p = q[i].p; e->og = *q[i].g; e->op = *q[i].p;
+            if (e->og.x0 < g_sh_x0) g_sh_x0 = e->og.x0;
+            if (e->og.x1 > g_sh_x1) g_sh_x1 = e->og.x1;
+        }
+    }
+    if (!black && g_debug) LOG("style: drain - %d shell quads, %d..%d (kind %d)", g_sh_n, g_sh_x0, g_sh_x1, kind);
+}
+static u32 col_lerp(u32 a, u32 b, float t) {
+    u32 r = 0;
+    for (int sh = 0; sh < 32; sh += 8) {
+        float x = (float)(a >> sh & 0xff), y = (float)(b >> sh & 0xff);
+        r |= (u32)(x + (y - x) * t + 0.5f) << sh;
+    }
+    return r;
+}
+/* f = the part left (1 full, 0 empty): every shell quad from its original - left of the cut as it is, right of it
+   empty, across it cut there with its texture cropped (not squeezed) and its right-hand colours those at the cut
+   (the gradient stays where it was).  A hard edge. */
+static void shell_cut(float f) {
+    if (g_sh_n <= 0) return;
+    if (f > 1) f = 1; if (f < 0) f = 0;
+    int b = g_sh_x0 + (int)((float)(g_sh_x1 - g_sh_x0) * f + 0.5f);
+    if (b == g_sh_b) return;
+    g_sh_b = b;
+    for (int i = 0; i < g_sh_n; i++) {
+        Shell *e = &g_sh[i];
+        *e->g = e->og; *e->p = e->op;
+        if (e->og.x1 <= b) continue;
+        if (e->og.x0 >= b) { e->g->x1 = e->g->x0; continue; }
+        float t = (float)(b - e->og.x0) / (float)(e->og.x1 - e->og.x0);
+        e->g->x1 = (s16)b;
+        e->p->u1 = (s16)(e->op.u0 + (int)((float)(e->op.u1 - e->op.u0) * t + 0.5f));
+        e->p->col[1] = col_lerp(e->op.col[0], e->op.col[1], t);
+        e->p->col[3] = col_lerp(e->op.col[2], e->op.col[3], t);
+    }
+}
+static int back_alive(void) { l2d_live(&g_back); return g_back > 0 && L2D_GetControl(g_back) != 8; }
+static void back_destroy(void) { if (g_back > 0 && back_alive()) L2D_Destroy(g_back); g_back = 0; }
+/* the black copy: the same plate, made before the front one (same priority: the later-made one is drawn over) */
+static int plate_make(int kind) {
+    int file = G(int, 0x10f9ed48), sq = G(int, 0x10f9ed4c);         /* bc01_00.l2d and its sprite block */
+    G(u8, 0x8f88028) = 0; G(u8, 0x8f8802a) = 0;                     /* created hidden, HUD group */
+    int h = L2D_CreateLayout(file, kind == 1 ? 7 : 9, 0);
+    if (h <= 0) return 0;
+    if (kind == 1) L2D_ReplaceNodeSeq(h, 0x5a, sq, 0x197, 0);
+    L2D_SetPriority(h, OFFER_PRIO);
+    return h;
+}
+static void plate_destroy(void) { if (g_plate > 0) L2D_Destroy(g_plate); g_plate = 0; g_plate_cand = 0; g_sh_n = 0; back_destroy(); time_destroy(); }
 static int plate_alive(void) { l2d_live(&g_plate); return g_plate > 0 && L2D_GetControl(g_plate) != 8; }
 /* the offer plate and its timer go whatever the settings (the HUD is being torn down) */
 /* the offer's state, for the log (the HUD torn down, a crash) */
 void style_report(const char *when) {
-    LOG("%s style offer: %s%s%s flash %.0f, cand %x, cmd %p fin cmd %p, left %.0f / %.0f ticks, plate %d (kind %d) bar %d time %d",
+    LOG("%s style offer: %s%s%s flash %.0f, cand %x, cmd %p fin cmd %p, left %.0f / %.0f ticks, plate %d (kind %d) back %d time %d",
         when, g_active ? "style offered" : "no style", g_fin ? ", finisher offered" : "", c_on ? "" : " (off)", g_flash, g_cand,
-        (void*)g_cmd, (void*)g_fin_cmd, g_active ? g_left : g_fin_left, g_active ? g_total : g_fin_total, g_plate, g_plate_kind, g_bar, g_time);
+        (void*)g_cmd, (void*)g_fin_cmd, g_active ? g_left : g_fin_left, g_active ? g_total : g_fin_total, g_plate, g_plate_kind, g_back, g_time);
 }
 void style_shutdown(void) {
-    int any = g_active || g_fin || g_flash > 0 || g_plate > 0 || g_bar > 0 || g_time > 0;
+    int any = g_active || g_fin || g_flash > 0 || g_plate > 0 || g_back > 0 || g_time > 0;
     if (any) style_report("HUD torn down with");
     /* debug: each step noted before and after (the title-screen crash happens in here) */
     #define STEP(name, h, call) do { if (g_debug && any) l2d_note("destroying " name, h); call; if (g_debug && any) LOG("   " name " done"); } while (0)
-    STEP("plate", g_plate, { if (g_plate > 0) L2D_Destroy(g_plate); g_plate = 0; g_plate_cand = 0; });
+    STEP("plate", g_plate, { if (g_plate > 0) L2D_Destroy(g_plate); g_plate = 0; g_plate_cand = 0; g_sh_n = 0; });
     STEP("time", g_time, time_destroy());
-    STEP("bar", g_bar, hud_timer_bar(&g_bar, 0, 0, 0, 0, -1, 0, 0, 0));
+    STEP("back", g_back, back_destroy());
     #undef STEP
     g_active = 0; g_fin = 0; g_flash = 0;
     g_cmd = NULL; g_fin_cmd = NULL;
-    if (g_debug) LOG("style: offer state cleared (plate %d bar %d time %d)", g_plate, g_bar, g_time);
+    if (g_debug) LOG("style: offer state cleared (plate %d back %d time %d)", g_plate, g_back, g_time);
 }
 
 /* once per frame; (x, y) = where a prompt plate goes */
@@ -218,21 +298,19 @@ void style_frame(u8 *cmd, int hud, float x, float y) {
         g_flash -= dt;
     }
     int kind = g_active ? 1 : g_fin ? 2 : g_flash > 0 ? 1 : 0;         /* 1 style, 2 finisher */
-    if (!kind || !cmd) {
-        plate_destroy();
-        hud_timer_bar(&g_bar, 0, 0, 0, 0, -1, 0, 0, 0);
-        return;
-    }
+    if (!kind || !cmd) { plate_destroy(); return; }
     if (plate_alive() && g_plate_kind != kind) plate_destroy();
+    int running = g_active || g_fin;                                   /* not in the "taken" flash */
     if (!plate_alive()) {
-        int file = G(int, 0x10f9ed48), sq = G(int, 0x10f9ed4c);     /* bc01_00.l2d and its sprite block */
-        G(u8, 0x8f88028) = 0; G(u8, 0x8f8802a) = 0;                 /* created hidden, HUD group */
-        g_plate = L2D_CreateLayout(file, kind == 1 ? 7 : 9, 0); g_plate_cand = 0; g_plate_kind = kind;
-        if (g_plate <= 0) { g_plate = 0; return; }
-        if (kind == 1) L2D_ReplaceNodeSeq(g_plate, 0x5a, sq, 0x197, 0);
-        L2D_SetPriority(g_plate, OFFER_PRIO);
-        L2D_SetNodeText(g_plate, kind == 1 ? 0x5a : 1, "\xf5g");    /* the style button's icon */
+        back_destroy(); time_destroy();
+        if (running) { g_back = plate_make(kind); if (g_back > 0) shell_take(g_back, kind, 1); }   /* first: under */
+        g_plate = plate_make(kind); g_plate_cand = 0; g_plate_kind = kind;
+        if (g_plate <= 0) { g_plate = 0; back_destroy(); return; }
+        L2D_SetNodeText(g_plate, plate_node(kind), "\xf5g");          /* the style button's icon */
+        shell_take(g_plate, kind, 0);
     }
+    if (!running) back_destroy();                                       /* taken: the black copy goes */
+    else if (g_back > 0 && !back_alive()) g_back = 0;
     int h = g_plate;
     if (kind == 1) {
         if (g_plate_cand != g_cand) {
@@ -256,12 +334,10 @@ void style_frame(u8 *cmd, int hud, float x, float y) {
     int dim = menu_prompt_dim(&lc, &tc, &lv);
     if (dim || g_plate_dim == h) { L2D_SetColor(h, lc); L2D_SetNodeColor(h, 0, tc); g_plate_dim = dim ? h : 0; }
     L2D_Show(h, hud);
-    /* the plate's inside spans about x+16 .. x+100; the bar hangs just under the plate */
-    float frac = g_active ? (g_total > 0 ? g_left / g_total : 0) : g_fin ? (g_fin_total > 0 ? g_fin_left / g_fin_total : 0) : -1;
-    u32 bc = kind == 1 ? c_bar_col : c_fin_col;
-    if (dim) { u32 o = bc & 0xff000000u; for (int sh = 0; sh < 24; sh += 8) o |= (u32)((bc >> sh & 0xff) * lv + 0.5f) << sh; bc = o; }
-    if (frac >= 0) hud_timer_bar(&g_bar, x + 16.0f, y + 16.6f, 84.0f, 2.6f, frac, bc, OFFER_PRIO, hud);
-    else hud_timer_bar(&g_bar, 0, 0, 0, 0, -1, 0, 0, 0);
+    /* the drain: the time left as the part of the plate still coloured; full again once taken (the flash) */
+    float frac = g_active ? (g_total > 0 ? g_left / g_total : 0) : g_fin ? (g_fin_total > 0 ? g_fin_left / g_fin_total : 0) : 1;
+    shell_cut(running ? frac : 1.0f);
+    if (g_back > 0) { L2D_SetPos(g_back, x, y); L2D_Show(g_back, hud); }
     /* the time left in figures, seconds and tenths (16"0), in the menus' munny / play-time digits (mp.c); only while
        the offer runs (not in the "taken" flash) */
     float left = g_active ? g_left : g_fin ? g_fin_left : -1;
@@ -322,7 +398,7 @@ void style_apply(void) {
     patch_bytes(0x236d98, jne_attack, nops, 6, "attack with a finisher available");
 }
 
-void style_own(char *out, int n) { own_add(out, n, "offer", g_plate); own_add(out, n, "offertimer", g_bar); own_add(out, n, "offertime", g_time); }
+void style_own(char *out, int n) { own_add(out, n, "offer", g_plate); own_add(out, n, "offerback", g_back); own_add(out, n, "offertime", g_time); }
 #ifndef _WIN32      /* offline test access */
 u64 test_style_decide(Ctx *c) { return style_decide(c); }
 int *test_style_active(void) { return &g_active; }
@@ -334,4 +410,8 @@ const char *test_finisher_name(u8 *cmd) { return finisher_name(cmd); }
 int *test_style_keep(void) { return &c_keep; }
 int *test_style_air(void) { return &c_air_change; }
 u64 test_h_style_air(Ctx *c) { return h_style_air(c); }
+int test_plate_make(int kind) { return plate_make(kind); }
+void test_shell_take(int h, int kind, int black) { shell_take(h, kind, black); }
+void test_shell_cut(float f) { shell_cut(f); }
+int test_shell_n(int *x0, int *x1) { *x0 = g_sh_x0; *x1 = g_sh_x1; return g_sh_n; }
 #endif

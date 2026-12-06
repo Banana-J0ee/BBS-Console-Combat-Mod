@@ -1813,3 +1813,23 @@ an offer up (otherwise those handles are 0 and nothing is asked); 1.12 the same 
 for every control / alive test of the mod (menu.c, style.c, sccamp.c L2D_GetControl / L2D_Alive, mp.c MP bar and
 both offer timers, status.c).  Test in t_offertime: manager 0, the time and bar forgotten without a fault.  Kept in
 1.13 only (owner: not for a 1.12 hotfix).
+
+## Offer plate drain (2026-12-06; style.c shell_take / shell_cut, `drain`)
+Asked for: no separate timer bar; the offer's plate itself drains like a loading bar - the shape stays, the emptied
+part solid black, a hard edge, from the arrow end toward the button; only the text (name, button icon) is never
+touched; the digits stay; taken = full again for the game's flash; with the shortcut list up the drain still shows
+(the coloured part dimmed, the black part black); the finisher plate the same.  Revert point: branch
+1.13-before-offer-drain (762b0d3).
+Offline (bc01_00.l2d on the game's 2D runtime): the plates' shell is drawn from one sheet area, u 176..246 v 48..86
+(US_p00common_arc5.png at 2x), 5 quads 5..127 x 0..19 (cap, joins, one stretched texel column 32..109, arrow tip
+109..127; a variant from 15 without the cap), coloured by vertex colours TL TR BL BR (style 800064ff -> 800000ff,
+finisher 80ffff00 -> 80ff0000); seq 0x197's objects 2, 3, 4, 12 carry it (outlines: sprites 40 / 41, sparkles 18 / 42,
+the old circle sprite 12 - empty in the HD sheet: the button is the plate node's text).  Name (node 0) and button
+are text: a sprite cut leaves them.
+Build: every object of the plate node (0x5a / 1) cloned; each shell quad's original kept; every frame cut at
+b = 5 + 122 x (time left / total): left of b as is, right of it empty, across it x1 = b with u1 cropped and the
+right-hand colours taken at b.  A black copy (same layout, made first = drawn under at the same priority): shell
+quads 80000000, every other quad empty, removed when the offer is taken.  hud_timer_bar is no longer used by the
+offer (the MP code keeps it).  Test t_offerdrain (both kinds; BBS_PLATE_L2D).
+Note: with BBS_PLATE_L2D set, t_menu's eight row-colour checks fail - already on 762b0d3 (PlatesSolid's alpha ff;
+those checks expect the game's alpha and had not been run with the file since).

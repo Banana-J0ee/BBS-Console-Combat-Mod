@@ -4153,6 +4153,69 @@ static void t_offertime(void) {
     CHECK(h == 0 && FN(u8*, 0x1a5fd0, int)(keep) == NULL, "removed");
     printf("t_offertime done\n");
 }
+/* the offer plate's drain, on the real 2D-layout runtime (BBS_PLATE_L2D = bc01_00.l2d): the coloured shell cut from
+   the right at the time left, texture cropped and colours taken at the cut; the black copy under it */
+extern int test_plate_make(int kind); extern void test_shell_take(int h, int kind, int black);
+extern void test_shell_cut(float f); extern int test_shell_n(int *x0, int *x1);
+typedef struct { s16 x0, y0, x1, y1; u16 part, attr; } DGrp;
+typedef struct { s16 u0, v0, u1, v1; u32 col[4]; } DPart;
+typedef struct { DGrp *g; DPart *p; } DPair;
+static int dr_quads(int h, u16 node, int o, DPair **q) { *q = NULL; return FN(int, 0x1a6980, int, u16, int, DPair**)(h, node, o, q); }
+static void t_offerdrain(void) {
+    const char *fn = getenv("BBS_PLATE_L2D");
+    if (!fn) { printf("  (skipped: BBS_PLATE_L2D not set)\n"); return; }
+    FILE *f = fopen(fn, "rb"); if (!f) { printf("  cannot open %s\n", fn); fails++; return; }
+    u8 *img = memalign(16, 0x80000); size_t n = fread(img, 1, 0x80000, f); fclose(f); (void)n;
+    *(u8*)RVA(0x111660) = 0xC3; *(u8*)RVA(0x10c5e0) = 0xC3; memcpy(RVA(0x11a8a0), "\x31\xc0\xc3", 3);
+    *(u8*)RVA(0x1aa620) = 0xC3;
+    FN(void, 0x1a6d70, void)();
+    FN(int, 0x1a6fb0, void*, const char*, int)(img, "bc01_00.l2d", 0);
+    G(int, 0x10f9ed48) = FN(int, 0x1a64f0, const char*)("bc01_00.l2d"); G(int, 0x10f9ed4c) = FN(int, 0x1a64f0, const char*)("bc01_00:0");
+    for (int kind = 1; kind <= 2; kind++) {
+        u16 node = kind == 1 ? 0x5a : 1;
+        int back = test_plate_make(kind), h = test_plate_make(kind);
+        CHECK(back > 0 && h > 0, "kind %d: back %d and plate %d made", kind, back, h);
+        test_shell_take(back, kind, 1);
+        test_shell_take(h, kind, 0);
+        int x0, x1, ns = test_shell_n(&x0, &x1);
+        CHECK(ns >= 4 && x0 == 5 && x1 == 127, "kind %d: %d shell quads, span %d..%d", kind, ns, x0, x1);
+        /* the back: shell black, nothing else */
+        int blk = 1, other = 0;
+        for (int o = 0; o < 32; o++) { DPair *q; int c = dr_quads(back, node, o, &q);
+            for (int i = 0; i < c && q; i++) {
+                int sh = q[i].p->u0 >= 176 && q[i].p->u1 <= 246 && q[i].p->v0 >= 48 && q[i].p->v1 <= 86 && q[i].p->v0 < q[i].p->v1;
+                if (sh) { for (int k = 0; k < 4; k++) if (q[i].p->col[k] != 0x80000000u) blk = 0; }
+                else if (q[i].g->x0 || q[i].g->x1 || q[i].g->y0 || q[i].g->y1) other++; } }
+        CHECK(blk && other == 0, "kind %d: the back copy's shell black, everything else empty (%d left)", kind, other);
+        /* find the plate's middle quad (32..109) and arrow tip (109..127) of the first shell object */
+        DPair *mid = NULL, *tip = NULL, *cap = NULL; u32 mc0 = 0, mc1 = 0; int tu0 = 0, tu1 = 0;
+        for (int o = 0; o < 32 && !mid; o++) { DPair *q; int c = dr_quads(h, node, o, &q);
+            for (int i = 0; i < c && q; i++) {
+                if (q[i].g->x0 == 32 && q[i].g->x1 == 109 && q[i].p->v0 == 48) { mid = &q[i]; mc0 = q[i].p->col[0]; mc1 = q[i].p->col[1]; }
+                if (q[i].g->x0 == 109 && q[i].g->x1 == 127 && q[i].p->v0 == 48) { tip = &q[i]; tu0 = q[i].p->u0; tu1 = q[i].p->u1; }
+                if (q[i].g->x0 == 5 && q[i].p->v0 == 48) cap = &q[i]; }
+            if (!(mid && tip && cap)) { mid = tip = cap = NULL; } }
+        CHECK(mid && tip && cap, "kind %d: the middle, the tip and the cap of one shell object found", kind);
+        if (!(mid && tip && cap)) continue;
+        test_shell_cut(1.0f);
+        CHECK(mid->g->x1 == 109 && tip->g->x1 == 127 && tip->p->u1 == tu1, "kind %d: full - as it was", kind);
+        test_shell_cut(0.9f);                      /* b = 5 + 122 * 0.9 = 114.8 -> 115: inside the tip */
+        CHECK(mid->g->x1 == 109 && tip->g->x1 == 115 && tip->p->u1 == tu0 + (int)((tu1 - tu0) * (6.0f / 18.0f) + 0.5f),
+              "kind %d: 0.9 - cut in the arrow tip at 115, its texture cropped (u1 %d, not squeezed)", kind, tip->p->u1);
+        test_shell_cut(0.5f);                      /* b = 5 + 61 = 66: inside the middle */
+        { float t = (66.0f - 32.0f) / 77.0f; u32 want = 0;
+          for (int sh = 0; sh < 32; sh += 8) { float a = (float)(mc0 >> sh & 0xff), b = (float)(mc1 >> sh & 0xff); want |= (u32)(a + (b - a) * t + 0.5f) << sh; }
+          CHECK(mid->g->x1 == 66 && mid->p->col[1] == want && mid->p->col[0] == mc0 && tip->g->x1 == tip->g->x0,
+                "kind %d: half - middle cut at 66 with the colour of that spot (%08x), the tip gone", kind, mid->p->col[1]); }
+        test_shell_cut(0.0f);
+        CHECK(cap->g->x1 == cap->g->x0 && mid->g->x1 == mid->g->x0, "kind %d: empty - nothing of the colour left", kind);
+        test_shell_cut(1.0f);
+        CHECK(mid->g->x1 == 109 && mid->p->col[1] == mc1 && tip->g->x1 == 127 && tip->p->u1 == tu1 && cap->g->x1 > cap->g->x0,
+              "kind %d: taken - full again, exactly as it was", kind);
+        FN(void, 0x1a57f0, int)(h); FN(void, 0x1a57f0, int)(back);
+    }
+    printf("t_offerdrain done\n");
+}
 int main(int argc, char **argv) {
     const char *exe = argc > 1 ? argv[1] : getenv("BBS_EXE");
     if (!exe) { fprintf(stderr, "usage: run <path to KINGDOM HEARTS Birth by Sleep FINAL MIX.exe>  (or set BBS_EXE)\n"); return 2; }
@@ -4190,6 +4253,7 @@ int main(int argc, char **argv) {
     bad |= run("t_gone", t_gone);
     bad |= run("t_shadow", t_shadow);
     bad |= run("t_offertime", t_offertime);
+    bad |= run("t_offerdrain", t_offerdrain);
     bad |= run("t_colours", t_colours);
     bad |= run("t_header", t_header);
     bad |= run("t_listhdr", t_listhdr);
