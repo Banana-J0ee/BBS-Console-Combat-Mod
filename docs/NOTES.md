@@ -1765,3 +1765,9 @@ down-right, then the digit) and the two ticks, spaced as the time layout (13 apa
 tenths +21): 49 x 10 at size 1.  OfferTimeX / Y = right end / middle from the plate's place (98 / 8.5), OfferTimeSize
 0.6.  Leading 0 left out; capped at 99.  In game (first look): the digits came out dark - the texture's digits are grey 128 (US_p00common_arc7.png, num_01's sheet at 2x) and the black copy seemed to lie over them (read from the screenshot: the earlier quad of a sprite drawn over the later one); now the digit first, white (vertex ff = grey doubled), the copy after; and further right (OfferTimeX 112).  Dimmed with the plate (vertex colour) while the shortcut list is up.  Test
 t_offertime on the real num_01.l2d (BBS_NUM_L2D).  The look and the place to be checked in game.
+2026-12-06: nudged left (OfferTimeX 106).  Why the digits are black (research, not changed yet): the canvas, object 1
+of sequence 0x39, has a colour key of its own (channel 10, 80000000 = black) that multiplies every quad drawn in it;
+the root has scale keys 0.85 (so root_scale leaves it and the size is the pixel-grid one).  The game's own time
+digits: 0x3b (front) colour key fff0f0f0, 0x3a (the copy behind) ff000000, blend 0; 0x32 / 0x38 objects no colour key,
+blend 1.  In the game's two-quad digits (0xa) the black copy is the first quad, so the first quad is drawn under:
+the first build's order was right, the swap put the copy over the digit.
