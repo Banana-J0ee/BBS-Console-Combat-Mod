@@ -31,7 +31,7 @@ extern int g_debug;
 #define L2D_Destroy(h)                    FN(void, 0x1a57f0, int)(h)
 #define L2D_Show(h, on)                   FN(int, 0x1a5b30, int, int)(h, on)
 #define L2D_IsVisible(h)                  FN(int, 0x1a6060, int)(h)
-#define L2D_GetControl(h)                 FN(int, 0x1a60e0, int)(h)          /* 8 = dead handle */
+#define L2D_GetControl(h)                 l2d_control(h)                     /* 8 = dead handle (guard.c: safe with the 2D system gone) */
 #define L2D_SetControl(h, c)              FN(int, 0x1a7520, int, int)(h, c)
 #define L2D_SetPos(h, x, y)               FN(int, 0x1a7660, int, float, float)(h, x, y)
 #define L2D_SetPriority(h, p)             FN(int, 0x1a7600, int, s16, int)(h, p, 0)

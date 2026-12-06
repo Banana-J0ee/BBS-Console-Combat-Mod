@@ -45,7 +45,7 @@ static u32 c_col = 0xfff37e01;      /* AABBGGRR as shown on screen: the top colo
 static int g_parent, g_quads, g_text;
 static u64 (MSABI *o_destroy)(int h);
 
-static int alive(int h) { return h > 0 && FN(int, 0x1a60e0, int)(h) != 8; }
+static int alive(int h) { return h > 0 && l2d_control(h) != 8; }
 static void drop(void) {
     int own[2] = { g_quads, g_text };
     g_quads = g_text = 0;

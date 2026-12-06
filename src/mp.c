@@ -947,7 +947,7 @@ typedef struct { Grp *g; Part *p; } Pair;
 static int g_bar;               /* L2D sequence instance, 0 = none */
 static int g_bar_fail;
 
-static int bar_alive(void) { l2d_live(&g_bar); return g_bar > 0 && FN(int, 0x1a60e0, int)(g_bar) != 8; }
+static int bar_alive(void) { l2d_live(&g_bar); return g_bar > 0 && l2d_control(g_bar) != 8; }
 static void bar_destroy(void) {
     if (g_bar > 0) FN(void, 0x1a57f0, int)(g_bar); g_bar = 0;
 }
@@ -1159,7 +1159,7 @@ static void bar_update(u8 *g) {
    left / top / w / hgt in screen units; the fill colour is a tint (AABBGGRR, 80 = as is, ff = doubled). */
 void hud_timer_bar(int *ph, float left, float top, float w, float hgt, float frac, u32 fill, int prio, int show) {
     l2d_live(ph);
-    int alive = *ph > 0 && FN(int, 0x1a60e0, int)(*ph) != 8;
+    int alive = *ph > 0 && l2d_control(*ph) != 8;
     if (frac < 0) { if (alive) FN(void, 0x1a57f0, int)(*ph); *ph = 0; return; }
     if (!alive) { *ph = bar_instance(prio); if (*ph <= 0) { *ph = 0; return; } }
     int h = *ph;
@@ -1258,7 +1258,7 @@ static int dg_table(void) {
 void dg_forget(void) { g_dg_ok = -1; }
 void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, float level, int prio, int show) {
     l2d_live(ph);
-    int alive = *ph > 0 && FN(int, 0x1a60e0, int)(*ph) != 8;
+    int alive = *ph > 0 && l2d_control(*ph) != 8;
     if (tenths < 0 || !dg_table()) { if (alive) FN(void, 0x1a57f0, int)(*ph); *ph = 0; return; }
     if (!alive) {
         G(u8, 0x8f88028) = 0; G(u8, 0x8f8802a) = 0;             /* created hidden, HUD group */

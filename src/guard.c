@@ -181,10 +181,19 @@ static int data_gone(const u8 *ctl) {
     s32 d = *(s32*)(ctl + 0x1c);
     return d > 0 && G(u8*, 0x8f87fd8) && !data_obj(d);
 }
+/* An instance's control (8 = dead handle), safe when the game's 2D system is gone: 1401a60e0 reads the instance
+   manager [8f87fe0] without a test, and on the way to the title screen the game has already shut the 2D system down
+   (manager 0) when the player gauge's destructor runs - asked then (the offer's timer bar / digits in
+   style_shutdown), it faulted and the game crashed.  The game's destroy (1401a57f0) tests it; this does the same.
+   No manager = no instance: every one is dead. */
+int l2d_control(int h) {
+    if (h <= 0 || !G(u8*, 0x8f87fe0)) return 8;
+    return FN(int, 0x1a60e0, int)(h);
+}
 void l2d_note(const char *what, int h) {
     u8 *c = inst_obj(h);
     LOG("   %s: handle %d, controller %p, data handle %d%s, control %d", what, h, (void*)c, c ? *(s32*)(c + 0x1c) : -1,
-        c && data_gone(c) ? " (file gone)" : "", h > 0 ? FN(int, 0x1a60e0, int)(h) : -1);
+        c && data_gone(c) ? " (file gone)" : "", l2d_control(h));
 }
 int l2d_live(int *ph) {
     u8 *c = inst_obj(*ph);

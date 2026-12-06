@@ -4088,6 +4088,8 @@ void veh_first(void) { }               /* main.c's (not linked here) */
 extern void dg_forget(void);
 extern void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, float level, int prio, int show);
 extern void hud_timer_digits_shape(float wx, float hy);
+extern int l2d_control(int h);
+extern void hud_timer_bar(int *ph, float left, float top, float w, float hgt, float frac, u32 fill, int prio, int show);
 static void t_offertime(void) {
     const char *fn = getenv("BBS_NUM_L2D");
     if (!fn) { printf("  (skipped: BBS_NUM_L2D not set)\n"); return; }
@@ -4134,6 +4136,18 @@ static void t_offertime(void) {
     CHECK(q[3].g->x0 == 26 && q[3].g->x1 == 56 && q[3].g->y1 == 80 && q[2].g->x0 == 30 && q[2].g->y0 == 4 && q[2].g->y1 == 84,
           "width 0.5, height 2: units at 13 x 0.5, 7.5 wide, 20 high; the copy still one unit down-right");
     hud_timer_digits_shape(1, 1);
+    /* the 2D system shut down before the HUD (on the way to the title screen): asking an instance's control used
+       to fault (1401a60e0 reads the manager untested) - now every handle is dead, the destroy is skipped, nothing faults */
+    { u8 *mgr = G(u8*, 0x8f87fe0); int hb = 0, hd = h;
+      hud_timer_bar(&hb, 10, 10, 84, 2.6f, 0.5f, 0x8020a0ffu, 11, 1);
+      G(u8*, 0x8f87fe0) = NULL;
+      CHECK(l2d_control(hd) == 8 && l2d_control(hb) == 8, "2D system gone: every instance dead (control 8)");
+      hud_timer_digits(&hd, 0, 0, 1, -1, 1, 0, 0);
+      hud_timer_bar(&hb, 0, 0, 0, 0, -1, 0, 0, 0);
+      CHECK(hd == 0 && hb == 0, "2D system gone: the offer's time and bar forgotten without a fault");
+      G(u8*, 0x8f87fe0) = mgr;
+      FN(void, 0x1a57f0, int)(h); h = 0; }
+    hud_timer_digits(&h, 100, 50, 1, 165, 1, 11, 1);
     int keep = h;
     hud_timer_digits(&h, 0, 0, 1, -1, 1, 0, 0);
     CHECK(h == 0 && FN(u8*, 0x1a5fd0, int)(keep) == NULL, "removed");

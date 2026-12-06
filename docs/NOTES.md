@@ -1804,3 +1804,12 @@ destroying the offer's standalone sequences (in 1.12: the timer bar).  No other 
 own vectored handler (registered later, also "first") runs before ours, and it is the one that overflowed.  Now
 (debug): the filter is registered first again when the HUD is torn down (veh_first), and style_shutdown notes each
 destroy before and after with the instance's controller, data handle, file state and control (l2d_note).
+**Found and fixed** (log crash_title_steps_20261206_log.txt, the filter first in line): access violation at rva
+1a60ed, in 1401a60e0 (an instance's control) with the instance manager [8f87fe0] = 0: on the way to the title
+screen the game shuts its 2D system down before the player gauge's destructor runs.  style_shutdown asked the
+offer's timer bar / digits whether they were alive (1a60e0) -> fault; clr.dll's handler then overflowed.  Only with
+an offer up (otherwise those handles are 0 and nothing is asked); 1.12 the same (its timer bar).  The game's destroy
+(1a57f0) tests the manager; 1a60e0 does not.  Fix: guard.c l2d_control(h) = 8 (dead) when there is no manager, used
+for every control / alive test of the mod (menu.c, style.c, sccamp.c L2D_GetControl / L2D_Alive, mp.c MP bar and
+both offer timers, status.c).  Test in t_offertime: manager 0, the time and bar forgotten without a fault.  Kept in
+1.13 only (owner: not for a 1.12 hotfix).
