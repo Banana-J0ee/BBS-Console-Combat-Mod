@@ -1771,3 +1771,8 @@ the root has scale keys 0.85 (so root_scale leaves it and the size is the pixel-
 digits: 0x3b (front) colour key fff0f0f0, 0x3a (the copy behind) ff000000, blend 0; 0x32 / 0x38 objects no colour key,
 blend 1.  In the game's two-quad digits (0xa) the black copy is the first quad, so the first quad is drawn under:
 the first build's order was right, the swap put the copy over the digit.
+2026-12-06 (fix): object 1 gets a record of its own whose colour key is fff0f0f0 (mp.c dg_tint, as root_scale for a
+root); vertex colours back to neutral 80 (dim only); the black copy first again; the size divided by the root's 0.85
+(dg_root_scale) so OfferTimeSize is the real size - the figures 1/0.85 bigger than the build before and their right
+end ~4.4 units further right at the same OfferTimeX, so OfferTimeX 102 keeps them where 106 had them.  Test checks
+the key.

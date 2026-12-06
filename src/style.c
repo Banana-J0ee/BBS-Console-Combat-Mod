@@ -63,7 +63,7 @@ static int   c_air_change = 1;          /* a Command Style starts in the air too
 static u32   c_bar_col = 0x8020a0ff;    /* timer bar tint: orange (style) */
 static u32   c_fin_col = 0x80ffc020;    /* ... light blue (finisher) */
 static int   c_time = 1;                /* the time left in the menus' figures (16"0) at the plate's right end */
-static float c_time_x = 106, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its right end and middle, from the plate's
+static float c_time_x = 102, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its right end and middle, from the plate's
                                                                         place; its size (1 = the menus') */
 
 static int   g_active;                  /* an offer is up */

@@ -1189,14 +1189,52 @@ void hud_timer_bar(int *ph, float left, float top, float w, float hgt, float fra
    sequence 0x32 has one object per digit, 0..9, each one quad of 15 x 10 units (30 x 20 texels); 0x38 is the tick of
    the time layout's ' and " (4 x 5).  One instance of the time layout's plate sequence (0x39, "time_count": object 1
    of 8 quads, objects 2..7 more) is the canvas: every object made private and emptied, object 1's quads rewritten:
-   tens and units of the seconds and the tenths (each the digit, white, then a black copy one unit down-right), and the two
+   tens and units of the seconds and the tenths (each a black copy one unit down-right, then the digit), and the two
    ticks of ".  Spacing as the game's time layout: digits 13 apart, the ticks 14 and 17 after the units, the tenths
    21 after them.  `right` / `cy` = right end and vertical middle of the figures on screen; `level` = brightness
    (1 as is); tenths < 0 removes it.  A leading 0 of the seconds is left out. */
 #define DG_K 4                          /* sprite units per screen unit at scale 1 */
 static int g_dg_u[10][2];               /* digit -> texel corner (30 x 20) */
 static int g_dg_ok = -1;
-static RootScale g_root_digits;
+/* Sequence 0x39's object 1 (the canvas) has a colour key of its own, 80000000 (black): it multiplies every quad,
+   so the digits came out black.  It gets a record of its own (the file's, its one key on a table of its own)
+   whose colour is the game's front digits' (sequence 0x3b: fff0f0f0) - as root_scale does for a root.  The root
+   (object 0) has scale keys of 0.85; the size is divided by that so OfferTimeSize is what it says. */
+#define DG_TINT 0xfff0f0f0u
+static RootAnim g_dg_rec;
+static RootKey g_dg_key;
+static u8 *dg_obj(int h, int i) {
+    u8 *sc = FN(u8*, 0x1a5fd0, int)(h);
+    if (!sc || (s8)sc[0xb2] <= i || !*(u8***)(sc + 0xa8)) return NULL;
+    return **(u8***)(sc + 0xa8) + i * 0x50;                    /* the objects, 0x50 bytes each */
+}
+static void dg_tint(int h) {
+    u8 *o = dg_obj(h, 1);
+    RootAnim *cur = o ? *(RootAnim**)(o + 0x30) : NULL;
+    if (!cur || cur == &g_dg_rec) return;
+    int nk = 0;
+    for (int i = 0; i < 11; i++) nk += cur->keyn[i];
+    if (cur->kind != 1 || cur->keyn[10] != 1 || nk != 1) {       /* not the object this was written for */
+        static int said; if (!said++) LOG("offer time: the canvas object is not as expected (colour left)");
+        return;
+    }
+    RootKey *k = *(RootKey**)(o + 0x38);
+    g_dg_rec = *cur; g_dg_rec.key = 0;
+    if (k) g_dg_key = k[cur->key]; else memset(&g_dg_key, 0, sizeof g_dg_key);
+    g_dg_key.t = 0; { u32 c = DG_TINT; memcpy(&g_dg_key.v, &c, 4); }
+    *(RootKey**)(o + 0x38) = &g_dg_key;
+    FN(void, 0x1aa7f0, u8*, RootAnim*)(o, &g_dg_rec);
+}
+static float dg_root_scale(int h) {
+    u8 *o = dg_obj(h, 0);
+    RootAnim *r = o ? *(RootAnim**)(o + 0x30) : NULL;
+    RootKey *k = o ? *(RootKey**)(o + 0x38) : NULL;
+    if (!r || !k || r->keyn[8] < 1) return 1.0f;
+    int at = r->key;
+    for (int i = 0; i < 8; i++) at += r->keyn[i];
+    float v = k[at].v;
+    return v > 0.1f && v < 10.0f ? v : 1.0f;
+}
 static int dg_table(void) {
     if (g_dg_ok >= 0) return g_dg_ok;
     int sq = FN(int, 0x1a64f0, const char*)("num_01:0");
@@ -1237,8 +1275,9 @@ void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, f
     if (scale < 0.2f) scale = 0.2f;
     const float K = DG_K * scale;
     if (level < 0) level = 0; if (level > 1) level = 1;
-    /* the digits are grey (128) in the texture: doubled they are white */
-    u32 v = (u32)(0xff * level + 0.5f), fc = 0x80000000u | v * 0x010101u, sc = 0x80000000u;
+    /* the digits are grey (128) in the texture; the object's colour key (dg_tint: the game's fff0f0f0) makes them the
+       game's off-white, the vertex colour stays neutral (80) and only dims them */
+    u32 v = (u32)(0x80 * level + 0.5f), fc = 0x80000000u | v * 0x010101u, sc = 0x80000000u;
     int sec = tenths / 10, t = tenths % 10;
     if (sec > 99) sec = 99;
     /* native units, from the tens digit's left edge: tens 0, units 13, ticks 27 / 30, tenths 34; 49 wide, 10 high */
@@ -1248,16 +1287,17 @@ void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, f
     for (int i = 0; i < 3; i++) {
         if (g[i].d < 0) { no_quad(&q[k++]); no_quad(&q[k++]); continue; }
         int u = g_dg_u[g[i].d][0], w = g_dg_u[g[i].d][1];
-        /* the digit, then its black copy: in a sprite the earlier quad is drawn over the later one (the first
-           build had them the other way round and the copy covered the digit) */
-        set_quad(&q[k++], R(g[i].x), R(0), R(g[i].x + 15), R(10), u, w, u + 30, w + 20, fc, fc);
+        /* the black copy first, then the digit: the first quad of a sprite is drawn under (as the game's own
+           two-quad digits, sequence 0xa) */
         set_quad(&q[k++], R(g[i].x + 1), R(1), R(g[i].x + 16), R(11), u, w, u + 30, w + 20, sc, sc);
+        set_quad(&q[k++], R(g[i].x), R(0), R(g[i].x + 15), R(10), u, w, u + 30, w + 20, fc, fc);
     }
     set_quad(&q[k++], R(27), R(0), R(31), R(5), 130, 58, 138, 68, fc, fc);
     set_quad(&q[k++], R(30), R(0), R(34), R(5), 130, 58, 138, 68, fc, fc);
     for (; k < n; k++) no_quad(&q[k]);
     #undef R
-    root_scale(h, &g_root_digits, 1.0f / DG_K);
+    dg_tint(h);
+    FN(int, 0x1a7730, int, float)(h, 1.0f / (DG_K * dg_root_scale(h)));    /* the root's own 0.85 taken out */
     /* the sequence's sprite sits at its origin; figures 49 x 10 units at scale 1 */
     FN(int, 0x1a7660, int, float, float)(h, right - 49.0f * scale, cy - 5.0f * scale);
     FN(int, 0x1a5b30, int, int)(h, show);
