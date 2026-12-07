@@ -60,6 +60,7 @@ void test_all_list(const char *s) { all_list(s); }
 static int   c_rebalance = 1;          /* the strongest commands cost by their strength (see k_rebalance) */
 static float c_charge_seconds = 25.0f; /* MP charge: seconds to recharge from empty (KH2: 50) */
 static float c_haste_bonus = 0.10f;    /* ... divided by 1 + this for every Magic Haste ("MP Haste") installed */
+static float c_quickload = 0.5f;       /* ... and this added to that bonus while a D-Link with Quickload runs */
 static int   c_haste_rename = 1;       /* it is shown as MP Haste, with a description of what it does here */
 static char  c_haste_name[48], c_haste_help[256];
 static int   c_haste_name_set, c_haste_help_set;   /* given in the ini: used whatever the game's language */
@@ -235,6 +236,7 @@ static void load_ini(void) {
     c_rebalance = (int)ini_f("MP", "Rebalanced", (float)c_rebalance);
     c_charge_seconds = ini_f("MP", "ChargeSeconds", c_charge_seconds);
     c_haste_bonus = ini_f("MP", "MPHasteBonus", c_haste_bonus);
+    c_quickload = ini_f("MP", "QuickloadBonus", c_quickload);
     c_haste_rename = (int)ini_f("MP", "MPHasteRename", (float)c_haste_rename);
     c_haste_name_set = ini_s("MP", "MPHasteName", c_haste_name, sizeof c_haste_name);
     c_haste_help_set = ini_s("MP", "MPHasteHelp", c_haste_help, sizeof c_haste_help);
@@ -1403,9 +1405,26 @@ static u32 MSABI damage_hook(u8 *atk, u8 *hit) {
 }
 #define MSG_NAMES 0xfa0000u
 #define MSG_ABILITY_HELP 0x32003du
+/* Quickload (0x1a6), a D-Link ability.  The D-Link's abilities are not counted in the player's slots (221900) but
+   kept as bits [150f9eec0], bit = the ability's slot (command table +7): filled from the chosen D-Link's learned
+   abilities when a link starts (2392d0, 2382b7) and refilled from another record (player +0x354, 286xxx) - so
+   the bit may outlive the link.  The game's only reader is the reload factor (235140: x0.67).  Here it speeds
+   the MP charge, only while the link runs (cmd +0x64 bit 0x80): it ends with the link, mid charge or not. */
+#define AB_QUICKLOAD 0x1a6
+static int g_ql_was = -1;
+static int quickload_on(void) {
+    u8 *cmd = CMD;
+    int slot = G(u8, 0x814900 + AB_QUICKLOAD * 0x18 + 7);
+    int bit = slot < 32 && (G(u32, 0x10f9eec0) >> slot & 1);
+    int on = cmd && (*(u32*)(cmd + 0x64) & 0x80) && bit;
+    if (g_debug && on != g_ql_was) LOG("mp: Quickload %s (ability bit %d, linked %d)", on ? "on" : "off", bit, cmd ? (*(u32*)(cmd + 0x64) & 0x80) != 0 : -1);
+    g_ql_was = on;
+    return on;
+}
 static float charge_speed(u8 *pl) {
     float s = 1.0f;
     if (pl) s += c_haste_bonus * (float)FN(u8, HAS_ABILITY, u8*, u16)(pl, AB_MAGIC_HASTE);
+    if (c_quickload > 0 && quickload_on()) s += c_quickload;
     return s < 0.05f ? 0.05f : s;
 }
 static char *ctd_text(u8 *self, u32 id) {
@@ -1698,6 +1717,7 @@ int *test_bar(void) { return &g_bar; }
 void test_tick(u8 *g) { tick(g); }
 float *test_charge_seconds(void) { return &c_charge_seconds; }
 float *test_haste_bonus(void) { return &c_haste_bonus; }
+float *test_quickload(void) { return &c_quickload; }
 const char *test_haste_help(int atk) { return atk ? c_rage_help : c_haste_help; }
 float *test_rage(void) { return &c_rage; }
 const char *test_berserk_help(void) { return c_berserk_help; }

@@ -981,6 +981,22 @@ static void t_haste(void) {
     { int n = charge_ticks(0, 5); CHECK(n == base, "Attack Haste (MP Rage now) does not speed the charge (%d)", n); }
     { int n = charge_ticks(2, 3); CHECK(n >= 1250 && n <= 1251, "two MP Haste with Attack Haste beside them: 1.2 -> %d ticks", n); }
     charge_ticks(0, 0);
+    /* Quickload: the D-Link ability bit [150f9eec0] by its slot, only while linked (cmd +0x64 bit 0x80) */
+    { extern float *test_quickload(void);
+      static u8 qcmd[0x400]; u8 *keep = G(u8*, 0x10f9ed40); u32 km = G(u32, 0x10f9eec0);
+      int slot = G(u8, 0x814900 + 0x1a6 * 0x18 + 7);
+      CHECK(*test_quickload() == 0.5f && slot == 1, "Quickload: 0.5, slot %d", slot);
+      G(u8*, 0x10f9ed40) = qcmd; *(u32*)(qcmd + 0x64) = 0x80; G(u32, 0x10f9eec0) = 1u << slot;
+      int n = charge_ticks(0, 0); CHECK(n >= 1000 && n <= 1001, "Quickload, linked: 25 / 1.5 s (%d ticks)", n);
+      n = charge_ticks(5, 0); CHECK(n >= 750 && n <= 751, "with 5 MP Haste: 25 / 2.0 s, added not multiplied (%d ticks)", n);
+      *(u32*)(qcmd + 0x64) = 0; n = charge_ticks(0, 0); CHECK(n >= 1500 && n <= 1501, "bit set but not linked: none (%d)", n);
+      *(u32*)(qcmd + 0x64) = 0x80; G(u32, 0x10f9eec0) = ~(1u << slot); n = charge_ticks(0, 0); CHECK(n >= 1500 && n <= 1501, "linked, other abilities only: none (%d)", n);
+      /* the link ends mid charge: the bonus goes with it */
+      G(u32, 0x10f9eec0) = 1u << slot; *test_mp() = 0; *test_burn() = 1; *test_charge() = 0;
+      for (int i = 0; i < 500; i++) test_tick(gauge);
+      float c1 = *test_charge(); *(u32*)(qcmd + 0x64) = 0; test_tick(gauge); float c2 = *test_charge();
+      CHECK(c1 > 49.9f && c1 < 50.1f && c2 - c1 > 0.066f && c2 - c1 < 0.067f, "link ends mid charge: 500 ticks at 1.5 = %.2f%%, then %.4f a tick", c1, c2 - c1);
+      G(u8*, 0x10f9ed40) = keep; G(u32, 0x10f9eec0) = km; charge_ticks(0, 0); }
 
     /* the texts: the game's "file is in memory" call (CRsrcCTD vtable slot 1), on the real files */
     const char *nf = getenv("BBS_MSG_NAMES"), *hf = getenv("BBS_MSG_HELP");

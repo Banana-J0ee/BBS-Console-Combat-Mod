@@ -1872,3 +1872,15 @@ spliced as above.
 ## Boss limits without variation (2026-12-07; revenge.lua RV.vary)
 Asked for: no re-roll of the limit after a break-out. RV.vary 1.0 -> 0 (no boss sets its own vary): rollLimit gives
 the boss's limit every time. It still draws its random number, so the dice the boss scripts see are unchanged.
+
+## Quickload speeds the MP charge (2026-12-07; mp.c quickload_on, charge_speed; `[MP] QuickloadBonus`)
+Quickload (0x1a6, Ventus's Snow White and others) is a D-Link ability. The D-Link's abilities are not in the player's
+slot counts (221900: ids 0x1c4.. fill +0x4a4.. by 2218b0; 0x1a6's slot 1 there is ability 0x1c4's) but bits at
+[150f9eec0] = (285550)+0x10, bit = slot (command table +7, 1 for Quickload); 236390 tests one. Written by 2392d0
+(cmd: the chosen D-Link +0x188, its learned abilities by +0x19b bits 1 / 2 from table 818650; called when a link
+starts, 2382b7) and 239400 (from player +0x354, 28656f / 2865d2 / 28a822). Only reader of the Quickload bit: the reload
+factor 235140 (reload time x0.67, [647c04]) - dead under the MP system. No description: CT00100 has no text at
+0x32003d + id for any D-Link ability (0x199..0x1b3), so the text stays.
+Now: the MP charge speed is 1 + MPHasteBonus x copies + QuickloadBonus (0.5, asked for: added, not multiplied) while
+the bit is set AND a link runs (cmd +0x64 bit 0x80; asked for: the bonus ends with the link, mid charge too - the
+bit may outlive the link, refilled from player +0x354). Debug log "mp: Quickload on/off". t_haste.
