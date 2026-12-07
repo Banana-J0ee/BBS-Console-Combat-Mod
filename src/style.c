@@ -61,8 +61,8 @@ static float c_seconds = 6.0f;          /* how long the offer stands */
 static int   c_keep = 1;                /* an offer that runs out leaves the player in the style he is in */
 static int   c_air_change = 1;          /* a Command Style starts in the air too, instead of after falling to the ground */
 static int   c_time = 1;                /* the time left in the menus' figures (16"0) at the plate's right end */
-static float c_time_w = 0.72f, c_time_h = 1.55f;  /* ... narrower and taller than the menus' shape */
-static float c_time_x = 104, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its right end and middle, from the plate's
+static float c_time_w = 0.72f, c_time_h = 1.55f, c_time_t = 0.7f;   /* c_time_t: the tenths smaller */  /* ... narrower and taller than the menus' shape */
+static float c_time_x = 110, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its right end and middle, from the plate's
                                                                         place; its size (1 = the menus') */
 
 static int   g_active;                  /* an offer is up */
@@ -360,7 +360,7 @@ void style_frame(u8 *cmd, int hud, float x, float y) {
     float left = g_active ? g_left : g_fin ? g_fin_left : -1;
     if (c_time && left >= 0) {
         int t = (int)(left / 6.0f);                                     /* ticks (60 a second) -> tenths */
-        hud_timer_digits_shape(c_time_w, c_time_h);
+        hud_timer_digits_shape(c_time_w, c_time_h); hud_timer_digits_tenths(c_time_t);
         hud_timer_digits(&g_time, x + c_time_x, y + c_time_y, c_time_scale, t < 0 ? 0 : t, dim ? lv : 1.0f, OFFER_PRIO, hud);
     } else time_destroy();
 }
@@ -396,6 +396,7 @@ int style_check(void) {
     c_time_x = ini_f("OfferTimeX", c_time_x); c_time_y = ini_f("OfferTimeY", c_time_y);
     c_time_scale = ini_f("OfferTimeSize", c_time_scale);
     c_time_w = ini_f("OfferTimeWidth", c_time_w); c_time_h = ini_f("OfferTimeHeight", c_time_h);
+    c_time_t = ini_f("OfferTimeTenths", c_time_t);
     if (c_seconds < 0.5f) c_seconds = 0.5f;
     if (c_air_change && memcmp(g_base + S_style_air.rva, S_style_air.bytes, S_style_air.len) != 0) { LOG("style: site 28ac22 does not match"); c_air_change = 0; }
     if (!c_on) return 1;

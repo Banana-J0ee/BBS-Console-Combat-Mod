@@ -13,6 +13,7 @@ u32   mp_cmd_starts(void);           /* how many actions the player has started 
 void  hud_timer_bar(int *ph, float left, float top, float w, float hgt, float frac, u32 fill, int prio, int show);
 void  hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, float level, int prio, int show);   /* seconds and tenths in the menus' figures */
 void  hud_timer_digits_shape(float wx, float hy);   /* ... their width and height factors */
+void  hud_timer_digits_tenths(float ts);            /* ... the tenths' size against the seconds' */
 /* bundle.c */
 int  bundle_check(void);
 void bundle_apply(void);

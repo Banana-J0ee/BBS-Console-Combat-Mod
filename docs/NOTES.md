@@ -1844,3 +1844,4 @@ state is watched (0x12 = item): a candidate change within 60 ticks of the item s
 change keeps it.  Test in t_style.
 2026-12-07: OfferTimeHeight 1.55 (taller).
 2026-12-07: OfferTimeWidth 0.72 (10% narrower; 0.64 was tried and undone).
+2026-12-07: the tenths smaller (OfferTimeTenths 0.7, same bottom line; the figures' width 34 + 15 x it) and the figures further right (OfferTimeX 110) so the tenths sit in the plate's arrow.

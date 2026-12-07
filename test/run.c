@@ -4105,7 +4105,7 @@ static void on_segv(int sig, siginfo_t *si, void *uc_) {
 void veh_first(void) { }               /* main.c's (not linked here) */
 extern void dg_forget(void);
 extern void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, float level, int prio, int show);
-extern void hud_timer_digits_shape(float wx, float hy);
+extern void hud_timer_digits_shape(float wx, float hy); extern void hud_timer_digits_tenths(float ts);
 extern int l2d_control(int h);
 extern void hud_timer_bar(int *ph, float left, float top, float w, float hgt, float frac, u32 fill, int prio, int show);
 static void t_offertime(void) {
@@ -4154,6 +4154,12 @@ static void t_offertime(void) {
     CHECK(q[3].g->x0 == 26 && q[3].g->x1 == 56 && q[3].g->y1 == 80 && q[2].g->x0 == 30 && q[2].g->y0 == 4 && q[2].g->y1 == 84,
           "width 0.5, height 2: units at 13 x 0.5, 7.5 wide, 20 high; the copy still one unit down-right");
     hud_timer_digits_shape(1, 1);
+    hud_timer_digits_tenths(0.5f);
+    hud_timer_digits(&h, 100, 50, 1, 165, 1, 11, 1);
+    c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
+    CHECK(q[5].g->x0 == 34 * 4 && q[5].g->x1 == (int)(41.5f * 4 + 0.5f) && q[5].g->y0 == 20 && q[5].g->y1 == 40 && q[3].g->y0 == 0 && q[3].g->y1 == 40,
+          "tenths at half size: 7.5 x 5 on the seconds' bottom line, the seconds as they were");
+    hud_timer_digits_tenths(1);
     /* the 2D system shut down before the HUD (on the way to the title screen): asking an instance's control used
        to fault (1401a60e0 reads the manager untested) - now every handle is dead, the destroy is skipped, nothing faults */
     { u8 *mgr = G(u8*, 0x8f87fe0); int hb = 0, hd = h;
