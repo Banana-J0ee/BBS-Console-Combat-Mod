@@ -1204,6 +1204,8 @@ static int g_dg_ok = -1;
 static float g_dg_wx = 1, g_dg_hy = 1;  /* width / height factors on top of the size (OfferTimeWidth / Height) */
 static float g_dg_ts = 1;               /* the tenths' size against the seconds' (OfferTimeTenths): smaller, centred on the
                                            seconds' middle, so the figures end sooner */
+static int g_dg_red = 0;                /* below this many tenths the figures turn red (OfferTimeRed; 0 = never) */
+void hud_timer_digits_red(int tenths) { g_dg_red = tenths < 0 ? 0 : tenths; }
 void hud_timer_digits_tenths(float ts) { g_dg_ts = ts < 0.3f ? 0.3f : ts > 1.5f ? 1.5f : ts; }
 void hud_timer_digits_shape(float wx, float hy) {
     g_dg_wx = wx < 0.3f ? 0.3f : wx > 3 ? 3 : wx;
@@ -1286,6 +1288,7 @@ void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, f
     /* the digits are grey (128) in the texture; the object's colour key (dg_tint: the game's fff0f0f0) makes them the
        game's off-white, the vertex colour stays neutral (80) and only dims them */
     u32 v = (u32)(0x80 * level + 0.5f), fc = 0x80000000u | v * 0x010101u, sc = 0x80000000u;
+    if (tenths < g_dg_red) fc = 0x80000000u | (v * 0x18 / 0x80) * 0x010100u | v;   /* ABGR: red kept, green / blue low */
     int sec = tenths / 10, t = tenths % 10;
     if (sec > 99) sec = 99;
     /* native units, from the tens digit's left edge: tens 0, units 13, ticks 27 / 30, tenths 34; 49 wide, 10 high */

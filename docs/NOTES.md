@@ -1847,3 +1847,4 @@ change keeps it.  Test in t_style.
 2026-12-07: the tenths smaller (OfferTimeTenths 0.7, same bottom line; the figures' width 34 + 15 x it) and the figures further right (OfferTimeX 110) so the tenths sit in the plate's arrow.
 2026-12-07: tenths centred on the seconds' middle (not the bottom line); OfferTimeX 107.
 2026-12-07: OfferTimeWidth 0.684 (5% narrower), OfferTimeTenths 0.665 (5% smaller).
+2026-12-07: offer time figures red under OfferTimeRed seconds (2; ABGR 80181880 at full level, dims with the level; the black copy stays black).
