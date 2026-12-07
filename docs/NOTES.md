@@ -1861,3 +1861,10 @@ regenerated (genrevenge.py; Lua 5.1.1 patched as above, rebuilt in the scratchpa
 from the first nested function of the existing build, --check identical before the change) and spliced into
 src/bundle_gen.h's rv_factory alone (genbundle.py also needs the Combo Flow exe). test/revenge/extra.lua expectations
 -0.5; not run here (needs the game's .lub set).
+
+## Magic revenge: no cap per cast (2026-12-07; revenge.lua plainValue)
+Asked for. The shared 1.5 s window (magicWin 90) let any string of spells with a hit at least every 1.5 s count as one
+cast of at most 4.0 (magicCast): magic alone never reached a boss's limit (7..9) - an endless stagger. Now every
+magic hit adds RV.weight.magic (1.0); magicCast / magicWin and the state's magT / magSum removed. Nothing else in
+hitValue changed: styles, finishers, shotlock, launch, CommandRevenge caps as they were. Lub regenerated and
+spliced as above.
