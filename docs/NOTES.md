@@ -1843,3 +1843,4 @@ the game re-picks the candidate during a fight (log: Rhythm Mixer -> Bladecharge
 state is watched (0x12 = item): a candidate change within 60 ticks of the item state restarts the time; any other
 change keeps it.  Test in t_style.
 2026-12-07: OfferTimeHeight 1.55 (taller).
+2026-12-07: OfferTimeWidth 0.72 (10% narrower; 0.64 was tried and undone).

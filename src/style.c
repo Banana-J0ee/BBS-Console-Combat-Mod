@@ -61,7 +61,7 @@ static float c_seconds = 6.0f;          /* how long the offer stands */
 static int   c_keep = 1;                /* an offer that runs out leaves the player in the style he is in */
 static int   c_air_change = 1;          /* a Command Style starts in the air too, instead of after falling to the ground */
 static int   c_time = 1;                /* the time left in the menus' figures (16"0) at the plate's right end */
-static float c_time_w = 0.8f, c_time_h = 1.55f;  /* ... narrower and taller than the menus' shape */
+static float c_time_w = 0.72f, c_time_h = 1.55f;  /* ... narrower and taller than the menus' shape */
 static float c_time_x = 104, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its right end and middle, from the plate's
                                                                         place; its size (1 = the menus') */
 
