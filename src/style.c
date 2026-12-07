@@ -62,7 +62,7 @@ static int   c_keep = 1;                /* an offer that runs out leaves the pla
 static int   c_air_change = 1;          /* a Command Style starts in the air too, instead of after falling to the ground */
 static int   c_time = 1;                /* the time left in the menus' figures (16"0) at the plate's right end */
 static float c_time_w = 0.72f, c_time_h = 1.55f, c_time_t = 0.7f;   /* c_time_t: the tenths smaller */  /* ... narrower and taller than the menus' shape */
-static float c_time_x = 110, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its right end and middle, from the plate's
+static float c_time_x = 107, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its right end and middle, from the plate's
                                                                         place; its size (1 = the menus') */
 
 static int   g_active;                  /* an offer is up */

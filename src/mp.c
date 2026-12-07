@@ -1202,8 +1202,8 @@ static int g_dg_ok = -1;
    (object 0) has scale keys of 0.85; the size is divided by that so OfferTimeSize is what it says. */
 #define DG_TINT 0xfff0f0f0u
 static float g_dg_wx = 1, g_dg_hy = 1;  /* width / height factors on top of the size (OfferTimeWidth / Height) */
-static float g_dg_ts = 1;               /* the tenths' size against the seconds' (OfferTimeTenths): smaller, on the same
-                                           bottom line, so the figures end sooner */
+static float g_dg_ts = 1;               /* the tenths' size against the seconds' (OfferTimeTenths): smaller, centred on the
+                                           seconds' middle, so the figures end sooner */
 void hud_timer_digits_tenths(float ts) { g_dg_ts = ts < 0.3f ? 0.3f : ts > 1.5f ? 1.5f : ts; }
 void hud_timer_digits_shape(float wx, float hy) {
     g_dg_wx = wx < 0.3f ? 0.3f : wx > 3 ? 3 : wx;
@@ -1301,10 +1301,10 @@ void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, f
         int u = g_dg_u[g[i].d][0], w = g_dg_u[g[i].d][1];
         /* the black copy first, then the digit: the first quad of a sprite is drawn under (as the game's own
            two-quad digits, sequence 0xa) */
-        float f = i == 2 ? g_dg_ts : 1;                                 /* the tenths: their own size, bottom line kept */
-        int top = Y(10 - 10 * f);
-        set_quad(&q[k++], X(g[i].x) + R(1), top + R(1), X(g[i].x + 15 * f) + R(1), Y(10) + R(1), u, w, u + 30, w + 20, sc, sc);
-        set_quad(&q[k++], X(g[i].x), top, X(g[i].x + 15 * f), Y(10), u, w, u + 30, w + 20, fc, fc);
+        float f = i == 2 ? g_dg_ts : 1;                                 /* the tenths: their own size, middle kept */
+        int top = Y(5 - 5 * f), bot = Y(5 + 5 * f);
+        set_quad(&q[k++], X(g[i].x) + R(1), top + R(1), X(g[i].x + 15 * f) + R(1), bot + R(1), u, w, u + 30, w + 20, sc, sc);
+        set_quad(&q[k++], X(g[i].x), top, X(g[i].x + 15 * f), bot, u, w, u + 30, w + 20, fc, fc);
     }
     set_quad(&q[k++], X(27), 0, X(31), Y(5), 130, 58, 138, 68, fc, fc);
     set_quad(&q[k++], X(30), 0, X(34), Y(5), 130, 58, 138, 68, fc, fc);
