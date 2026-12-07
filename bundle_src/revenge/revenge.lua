@@ -96,7 +96,7 @@ RV.grace    = 60     -- 1 s after the last hit before the gauge drains: a combo'
                      -- own gaps (0.3 .. 0.9 s) never drain it, as in KH2, where
                      -- hit-stun blocks the drain outright
 RV.drain    = 0.1    -- per frame once draining = KH2's 6 hit-units a second
-RV.vary     = 1.0    -- next limit = boss's limit +- up to this, re-rolled per revenge
+RV.vary     = 0      -- next limit = boss's limit +- up to this, re-rolled per revenge (2026-12-07: 0, always the set limit)
 RV.watchdog = 12     -- 0.2 s at the limit without a break-out before `counter` is forced from the update
 RV.iframes  = 45     -- armour after a forced break-out, so the answer cannot be stuffed (per boss: cfg.iframes;
                        -- 0 = none).  It lasts until the boss is back in an idle or a walk - then the end of its

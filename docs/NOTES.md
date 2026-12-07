@@ -1868,3 +1868,7 @@ cast of at most 4.0 (magicCast): magic alone never reached a boss's limit (7..9)
 magic hit adds RV.weight.magic (1.0); magicCast / magicWin and the state's magT / magSum removed. Nothing else in
 hitValue changed: styles, finishers, shotlock, launch, CommandRevenge caps as they were. Lub regenerated and
 spliced as above.
+
+## Boss limits without variation (2026-12-07; revenge.lua RV.vary)
+Asked for: no re-roll of the limit after a break-out. RV.vary 1.0 -> 0 (no boss sets its own vary): rollLimit gives
+the boss's limit every time. It still draws its random number, so the dice the boss scripts see are unchanged.
