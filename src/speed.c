@@ -71,6 +71,7 @@ extern char g_ini[MAX_PATH + 32];
 extern int g_debug;
 
 static int   c_on = 1, c_walk = 1, c_air = 1, c_lunge = 1;
+static float c_dlink_haste = 1.5f;     /* the D-Link ability Haste's speed (the game: 2.0) */
 static float c_actions = 1.15f;         /* animation speed of attacks, commands, items, spell recovery */
 static float c_margin = 3.0f;           /* frames of follow-through after the last hit window */
 static float c_airlock = 6.0f;          /* ticks without buttons after an action that ended in the air (game: 30) */
@@ -1289,6 +1290,15 @@ int speed_check(void) {
     if (c_actions < 0.5f) c_actions = 0.5f;
     if (c_actions > 2.0f) c_actions = 2.0f;
     if (c_airlock < 0.0f) c_airlock = 0.0f;
+    /* The D-Link ability Haste (0x1a7): the player's setup 21e490 sets the speed factor (pl+0x1a8, 21de30) to 2.0 when
+       the D-Link has it [21e7f1 movss xmm1, [6ec4e8]].  That 2.0 is a constant many others read, so only this load is
+       pointed at a value of our own.  Independent of [Speed] Enabled. */
+    c_dlink_haste = ini_f("DLinkHaste", c_dlink_haste);
+    if (c_dlink_haste != 2.0f && c_dlink_haste > 0.0f) {
+        if (c_dlink_haste > 4.0f) c_dlink_haste = 4.0f;
+        float *v = near_alloc(4);
+        if (v) { *v = c_dlink_haste; patch_riprel(0x21e7f5, 0, 0x6ec4e8, v, "D-Link Haste"); LOG("speed: D-Link Haste x%.2f (the game: 2.0)", c_dlink_haste); }
+    }
     if (!c_on) return 1;
     int bad = 0;
     for (unsigned i = 0; i < sizeof sites / sizeof *sites; i++) {

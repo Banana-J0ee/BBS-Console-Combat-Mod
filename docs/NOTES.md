@@ -1884,3 +1884,10 @@ factor 235140 (reload time x0.67, [647c04]) - dead under the MP system. No descr
 Now: the MP charge speed is 1 + MPHasteBonus x copies + QuickloadBonus (0.5, asked for: added, not multiplied) while
 the bit is set AND a link runs (cmd +0x64 bit 0x80; asked for: the bonus ends with the link, mid charge too - the
 bit may outlive the link, refilled from player +0x354). Debug log "mp: Quickload on/off". t_haste.
+
+## D-Link Haste 1.5 (2026-12-07; speed.c, `[Speed] DLinkHaste`)
+Haste (0x1a7, D-Link ability bit 2 at [150f9eec0]) sets the player's speed factor pl+0x1a8 (21de30) to 2.0 in the
+player setup 21e490 [21e7d7..21e7fc: movss xmm1, [6ec4e8]]; the user: it stays the whole link. [6ec4e8] = 2.0 is
+shared (100+ readers), so only that load's displacement is pointed at a near_alloc float (asked for: 1.5). Also
+read with the Haste bit: 229191 / 2291ed (xmm7 = [6ec450] 1.0) - not touched. Set even with [Speed] Enabled=0. The
+speed module's own factors still only act while pl+0x1a8 is 1.0 (unchanged). t_speed checks the pointer.

@@ -2075,6 +2075,9 @@ static void t_airslide(void) {
     printf("t_airslide done\n");
 }
 static void t_speed(void) {
+    { u8 *site = RVA(0x21e7f1); float *v = (float*)(site + 8 + *(s32*)(site + 4));
+      CHECK(site[0] == 0xf3 && site[3] == 0x0d && v != (float*)RVA(0x6ec4e8) && *v == 1.5f && *(float*)RVA(0x6ec4e8) == 2.0f,
+            "D-Link Haste: its load points at 1.5, the shared 2.0 untouched (%g)", *v); }
     u8 *p = memalign(16, 0x800), *mot = calloc(1, 0xb0), *phys = memalign(16, 0x200), *wp = calloc(1, 0x200);
     u8 *ctl = calloc(1, 0x60), *ent = calloc(2, 0x90), *desc = calloc(2, 0x34);
     static u8 patk[900 * 0x28];
