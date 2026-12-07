@@ -87,7 +87,7 @@ local function msNow() if MSF == nil then return nil end local ok, t = pcall(MSF
 -- could never fill at a real combo's pace.
 RV.weight = {
   default   = 1.0,   -- normal combo hits, attack commands
-  magic     = 1.5,
+  magic     = 1.0,
   magicCast = 4.0,   -- one cast adds at most this (KH2's heaviest magic)
   magicWin  = 90,    -- 1.5 s: magic hits this close count as one cast
   finish    = 3.0,   -- combo finishers / finish commands

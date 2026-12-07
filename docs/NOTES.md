@@ -1854,3 +1854,10 @@ Reported: Skills / Items / D-Link under the cursor but unusable (red name) had n
 mode 1 (frame only) and the field glow only when usable. Now the entry under the cursor gets the glow either way
 (cursor_body mode 2; row_fill). Offline (bc01_00, field body seq 0xb): control 4 (unusable) has the same 7 objects as
 control 3, but object 6 (sprite 2) keys 00c0ff instead of 000000, so a second rule {2, 00c0ff -> 005ff0}.
+
+## Magic revenge 1.0 a hit (2026-12-07; revenge.lua RV.weight.magic)
+Asked for: magic adds 1 a hit instead of 1.5 (the cast cap stays 4.0, window 90 frames). Factory_revenge.lub
+regenerated (genrevenge.py; Lua 5.1.1 patched as above, rebuilt in the scratchpad; the original Factory.lub taken
+from the first nested function of the existing build, --check identical before the change) and spliced into
+src/bundle_gen.h's rv_factory alone (genbundle.py also needs the Combo Flow exe). test/revenge/extra.lua expectations
+-0.5; not run here (needs the game's .lub set).
