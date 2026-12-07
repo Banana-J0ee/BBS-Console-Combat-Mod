@@ -1848,3 +1848,9 @@ change keeps it.  Test in t_style.
 2026-12-07: tenths centred on the seconds' middle (not the bottom line); OfferTimeX 107.
 2026-12-07: OfferTimeWidth 0.684 (5% narrower), OfferTimeTenths 0.665 (5% smaller).
 2026-12-07: offer time figures red under OfferTimeRed seconds (2; ABGR 80181880 at full level, dims with the level; the black copy stays black).
+
+## Combat menu glow on unusable entries (2026-12-07; menu.c menu_frame)
+Reported: Skills / Items / D-Link under the cursor but unusable (red name) had no glow. The mod's own rule: cursor_body
+mode 1 (frame only) and the field glow only when usable. Now the entry under the cursor gets the glow either way
+(cursor_body mode 2; row_fill). Offline (bc01_00, field body seq 0xb): control 4 (unusable) has the same 7 objects as
+control 3, but object 6 (sprite 2) keys 00c0ff instead of 000000, so a second rule {2, 00c0ff -> 005ff0}.

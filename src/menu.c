@@ -1284,16 +1284,18 @@ void menu_frame(u8 *gauge) {
             set_control(h, 4);
             L2D_SetNodeFrame(h, 0x5d, 0.0f);                    /* plain "unavailable" look; the MP bar shows the recharge */
         } else ready_look(h, selected, 0);
-        cursor_body(h, 0x5d, !selected ? 0 : !usable ? 1 : 2);
+        cursor_body(h, 0x5d, selected ? 2 : 0);              /* the glow under the cursor, usable or not (the red name tells) */
         /* the entry's coloured frame: the game's colour (blue in the field, yellow in battle) at full alpha instead of a0 */
         /* Out of battle (the blue field body) the black inside is a sprite of its own (2, object 6) laid over the
            frame, so cursor_body()'s gradient never showed there: for the entry under the cursor that sprite becomes
            the gradient, as the Magic / Items rows under theirs (row_fill), its black the field's blue. */
-        int glow = !battle && selected && usable && c_fill > 0;
+        /* usable or not: an unusable entry (control 4) has that sprite's key the reload glow's 00c0ff, not black -
+           both become the field blue, so the glow is the same */
+        int glow = !battle && selected && c_fill > 0;
         if (!battle) row_fill(h, glow);
-        Tint tr[3]; int nt = 0;
+        Tint tr[4]; int nt = 0;
         if (c_plates_solid) { tr[nt++] = (Tint){ 0, ANY, 0xff000000u, 1 }; tr[nt++] = (Tint){ 17, ANY, 0xff000000u, 1 }; }
-        if (glow) tr[nt++] = (Tint){ 2, 0x000000, 0x005ff0, 0 };
+        if (glow) { tr[nt++] = (Tint){ 2, 0x000000, 0x005ff0, 0 }; tr[nt++] = (Tint){ 2, 0x00c0ff, 0x005ff0, 0 }; }
         if (nt || !battle) tint_node(h, 0x5d, tr, nt);   /* one pass for all rules: a second would put the first's objects back */
         if (e == E_LINK) link_icon(h);
         if (e == E_MAGIC) skills_icon(h);
