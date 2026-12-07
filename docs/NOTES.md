@@ -1842,3 +1842,4 @@ the game re-picks the candidate during a fight (log: Rhythm Mixer -> Bladecharge
 5 s; Ghost Drive offered at 738109, Frozen Fortune at 741453 with no new offer, taken at 743484).  Now the player's
 state is watched (0x12 = item): a candidate change within 60 ticks of the item state restarts the time; any other
 change keeps it.  Test in t_style.
+2026-12-07: OfferTimeHeight 1.55 (taller).
