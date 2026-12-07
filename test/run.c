@@ -1797,6 +1797,24 @@ static void t_style(void) {
     int held = 1; for (int i = 0; i < 358; i++) if (site() != 2) held = 0;
     CHECK(held && *test_style_active(), "held until the timer is out");
     CHECK(site() == 3 && !*test_style_active(), "timer out: finisher branch (%d)", g_land);
+    /* the candidate changes while the offer is up: by the game during the fight - the time left stays; by an item
+       (the player in state 0x12 within the last second) - the offer's time from the start */
+    {   u16 st = *(u16*)(pl + 0x304);
+        *(u16*)(pl + 0x304) = 0;
+        CHECK(site() == 2 && *test_style_left() == 359.0f, "a new offer (%.0f)", *test_style_left());
+        for (int i = 0; i < 100; i++) site();
+        *(u16*)(cmd + 0x190) = 0x155;
+        CHECK(site() == 2 && *test_style_left() == 258.0f, "the game re-picks the style: the time left stays (%.0f)", *test_style_left());
+        *(u16*)(pl + 0x304) = 0x12; site(); *(u16*)(pl + 0x304) = 0;
+        for (int i = 0; i < 30; i++) site();
+        *(u16*)(cmd + 0x190) = 0x160;
+        CHECK(site() == 2 && *test_style_left() == 359.0f, "an item's style half a second after it: the time from the start (%.0f)", *test_style_left());
+        for (int i = 0; i < 70; i++) site();
+        *(u16*)(cmd + 0x190) = 0x15d;
+        CHECK(site() == 2 && *test_style_left() == 288.0f, "more than a second after the item: the game's again, the time stays (%.0f)", *test_style_left());
+        int n = 0; while (site() == 2 && n < 400) n++;
+        CHECK(!*test_style_active(), "and it runs out as before");
+        *(u16*)(cmd + 0x190) = 0x154; *(u16*)(pl + 0x304) = st; }
     {   extern float test_context_y(u8 *cmd), test_offer_y(u8 *cmd); extern int menu_react_prompt(u8 *cmd);
         CHECK(test_context_y(cmd) == 160, "no offer: a context prompt at its own place (%.0f)", test_context_y(cmd));
         CHECK(site() == 2 && *test_style_active() && *test_style_left() == 359.0f, "next full gauge: a new offer");

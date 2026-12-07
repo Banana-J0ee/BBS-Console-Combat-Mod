@@ -69,6 +69,8 @@ static int   g_active;                  /* an offer is up */
 static u8   *g_cmd;                     /* ... on this command object */
 static float g_left, g_total;           /* ticks (60 per second) */
 static int   g_cand;                    /* the style offered (command id) */
+static float g_item_age = 1e6f;         /* ticks since the player was last in the item state (0x12) */
+#define ITEM_WINDOW 60.0f               /* ... a style change within this is the item's */
 static float g_flash;                   /* ticks left of the "accepted" flash */
 static int   g_plate, g_plate_cand, g_plate_kind, g_back;   /* g_back: the black copy under the plate */
 static int   g_plate_dim;               /* the plate that was darkened last frame (put back once when that ends) */
@@ -92,9 +94,19 @@ static u64 MSABI style_decide(Ctx *c) {
     int cand = *(u16*)(cmd + 0x190);
     if (cand == 0x151) return 0;                                /* no candidate: the game's finisher branch */
     if (*(u32*)(cmd + 0x64) & 0x40000) return 0;                /* forced-style section */
+    float dt = *(float*)(cmd + 0x20);
+    if (!(dt >= 0) || dt > 6) dt = 1;
+    /* an item (player state 0x12) seen within the last second: a style that comes in then is the item's (the ice
+       creams give theirs outright) - a new offer, its timer from the start.  Any other change of the candidate while
+       the offer is up is the game re-picking it during the fight: the time left stays (or it would never run out). */
+    { u8 *m = G(u8*, 0x10f9ee40), *pl = m ? *(u8**)(m + 0x118) : NULL;
+      if (pl && *(u16*)(pl + 0x304) == 0x12) g_item_age = 0; else if (g_item_age < 1e6f) g_item_age += dt; }
     if (!g_active || g_cmd != cmd) {
         g_active = 1; g_cmd = cmd; g_total = g_left = c_seconds * 60.0f; g_flash = 0;
         if (g_debug) LOG("style: %x offered", cand);
+    } else if (cand != g_cand && g_item_age <= ITEM_WINDOW) {
+        g_left = g_total;
+        if (g_debug) LOG("style: %x from an item (%.0f ticks after it) - the offer's time from the start", cand, g_item_age);
     }
     g_cand = cand;                                              /* the candidate can still change while the offer is up */
     u8 *mgr = *(u8**)(cmd + 0x68);
@@ -104,8 +116,6 @@ static u64 MSABI style_decide(Ctx *c) {
         if (g_debug) LOG("style: %x accepted", cand);
         return 0;
     }
-    float dt = *(float*)(cmd + 0x20);
-    if (!(dt >= 0) || dt > 6) dt = 1;
     g_left -= dt;
     if (g_left <= 0) {                                          /* declined */
         g_active = 0;

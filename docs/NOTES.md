@@ -1834,3 +1834,11 @@ offer (the MP code keeps it).  Test t_offerdrain (both kinds; BBS_PLATE_L2D).
 Note: with BBS_PLATE_L2D set, t_menu's eight row-colour checks fail - already on 762b0d3 (PlatesSolid's alpha ff;
 those checks expect the game's alpha and had not been run with the file since).
 In game (first look): a jumble under the start of the name - the black copy's own placeholder text (the layout's default); its name and button texts are now set empty.
+
+## An item's style restarts the offer's time (2026-12-07; style.c style_decide)
+Reported: an ice cream gave a style while an offer was up and the new offer kept the old one's time.  The time was set
+only when an offer started; a change of the candidate (cmd+0x190) while it was up only changed the name - on purpose,
+the game re-picks the candidate during a fight (log: Rhythm Mixer -> Bladecharge -> Sky Climber -> Rhythm Mixer within
+5 s; Ghost Drive offered at 738109, Frozen Fortune at 741453 with no new offer, taken at 743484).  Now the player's
+state is watched (0x12 = item): a candidate change within 60 ticks of the item state restarts the time; any other
+change keeps it.  Test in t_style.
