@@ -1891,19 +1891,3 @@ player setup 21e490 [21e7d7..21e7fc: movss xmm1, [6ec4e8]]; the user: it stays t
 shared (100+ readers), so only that load's displacement is pointed at a near_alloc float (asked for: 1.5). Also
 read with the Haste bit: 229191 / 2291ed (xmm7 = [6ec450] 1.0) - not touched. Set even with [Speed] Enabled=0. The
 speed module's own factors still only act while pl+0x1a8 is 1.0 (unchanged). t_speed checks the pointer.
-
-## Offer plate size (2026-12-08; style.c style_frame, `[Style] OfferScale`)
-Asked for: the offer plate at 75 %. Revert point before it: branch 1.13-before-offer-scale (d682c56).
-1401a7730(h, s) = the instance's scale (vcall +0x70, any instance), on top of the node's own: plate node 0x5a / 1's
-root has only the scale keys 0.88 / 0.88 (offline probe, bc01_00), no offset, so the shell spans 5..127 x 0..19 at
-0.88 from the instance's origin. The scale shrinks towards the origin (the top left); the place moves by
-(1 - s) x (5, 19) x 0.88 so the bottom left stays put. Set every frame on the plate and its black copy; the figures'
-place / size from the plate's (OfferTimeX / Y / Size) times s.
-
-## Offer name: text does not scale (2026-12-08; style.c, `[Style] OfferFont`)
-OfferScale (1a7730) did not shrink the name / button: text is built glyph by glyph at the font's size and drawn
-through one global matrix ([63ad74..], 125d46 / 126e65); its object has font (+0x2cc, 125160), pitch (+0x2b0),
-alignment, offsets, colour - no size (SetFontParam's "size" +0x19, flag 0x40, is the font index into 641c70
-{0 2 3 1 4 3}). Asked for: a smaller font. OfferFont = that index for node 0 (flag 0x40 only, at each plate made);
--1 the layout's. Debug: the fonts (128ab0(font): +0x100 glyphs, +0x10e / +0x110 metrics) logged at the first plate,
-to pick one.
