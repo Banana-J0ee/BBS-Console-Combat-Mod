@@ -60,6 +60,7 @@ static int   c_on = 1;
 static float c_seconds = 6.0f;          /* how long the offer stands */
 static int   c_keep = 1;                /* an offer that runs out leaves the player in the style he is in */
 static int   c_air_change = 1;          /* a Command Style starts in the air too, instead of after falling to the ground */
+static float c_scale = 0.75f;           /* the offer plate's size (1 = the game's) */
 static int   c_time = 1;                /* the time left in the menus' figures (16"0) at the plate's right end */
 static float c_time_w = 0.684f, c_time_h = 1.55f, c_time_t = 0.665f, c_time_red = 2;   /* c_time_red: seconds left when the figures turn red */   /* c_time_t: the tenths smaller */  /* ... narrower and taller than the menus' shape */
 static float c_time_x = 107, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its right end and middle, from the plate's
@@ -345,6 +346,12 @@ void style_frame(u8 *cmd, int hud, float x, float y) {
             if (g_debug) LOG("finisher: prompt shows %x '%s'", id, finisher_name(cmd));
         }
     }
+    /* the size: the instance scale (1a7730, on top of the node's own 0.88) shrinks it towards its origin, the
+       plate's top left; the place moves so its bottom left (shell 5, 19 at 0.88) stays where it was */
+    float sc = c_scale;
+    x += (1 - sc) * 5 * 0.88f; y += (1 - sc) * 19 * 0.88f;
+    FN(int, 0x1a7730, int, float)(h, sc);
+    if (g_back > 0) FN(int, 0x1a7730, int, float)(g_back, sc);
     L2D_SetPos(h, x, y);
     /* the shortcut list up: no face button takes the offer - darkened, its name grey, its bar too (menu.c) */
     u32 lc, tc; float lv;
@@ -362,7 +369,7 @@ void style_frame(u8 *cmd, int hud, float x, float y) {
         int t = (int)(left / 6.0f);                                     /* ticks (60 a second) -> tenths */
         hud_timer_digits_shape(c_time_w, c_time_h); hud_timer_digits_tenths(c_time_t);
         hud_timer_digits_red((int)(c_time_red * 10 + 0.5f));
-        hud_timer_digits(&g_time, x + c_time_x, y + c_time_y, c_time_scale, t < 0 ? 0 : t, dim ? lv : 1.0f, OFFER_PRIO, hud);
+        hud_timer_digits(&g_time, x + c_time_x * sc, y + c_time_y * sc, c_time_scale * sc, t < 0 ? 0 : t, dim ? lv : 1.0f, OFFER_PRIO, hud);
     } else time_destroy();
 }
 
@@ -393,6 +400,8 @@ int style_check(void) {
     c_seconds = ini_f("Seconds", c_seconds);
     c_keep = (int)ini_f("KeepStyle", (float)c_keep);
     c_air_change = (int)ini_f("AirChange", (float)c_air_change);
+    c_scale = ini_f("OfferScale", c_scale);
+    if (c_scale < 0.3f) c_scale = 0.3f; if (c_scale > 2.0f) c_scale = 2.0f;
     c_time = (int)ini_f("OfferTime", (float)c_time);
     c_time_x = ini_f("OfferTimeX", c_time_x); c_time_y = ini_f("OfferTimeY", c_time_y);
     c_time_scale = ini_f("OfferTimeSize", c_time_scale);

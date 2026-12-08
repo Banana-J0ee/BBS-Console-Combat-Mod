@@ -1891,3 +1891,11 @@ player setup 21e490 [21e7d7..21e7fc: movss xmm1, [6ec4e8]]; the user: it stays t
 shared (100+ readers), so only that load's displacement is pointed at a near_alloc float (asked for: 1.5). Also
 read with the Haste bit: 229191 / 2291ed (xmm7 = [6ec450] 1.0) - not touched. Set even with [Speed] Enabled=0. The
 speed module's own factors still only act while pl+0x1a8 is 1.0 (unchanged). t_speed checks the pointer.
+
+## Offer plate size (2026-12-08; style.c style_frame, `[Style] OfferScale`)
+Asked for: the offer plate at 75 %. Revert point before it: branch 1.13-before-offer-scale (d682c56).
+1401a7730(h, s) = the instance's scale (vcall +0x70, any instance), on top of the node's own: plate node 0x5a / 1's
+root has only the scale keys 0.88 / 0.88 (offline probe, bc01_00), no offset, so the shell spans 5..127 x 0..19 at
+0.88 from the instance's origin. The scale shrinks towards the origin (the top left); the place moves by
+(1 - s) x (5, 19) x 0.88 so the bottom left stays put. Set every frame on the plate and its black copy; the figures'
+place / size from the plate's (OfferTimeX / Y / Size) times s.
