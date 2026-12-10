@@ -1891,3 +1891,14 @@ player setup 21e490 [21e7d7..21e7fc: movss xmm1, [6ec4e8]]; the user: it stays t
 shared (100+ readers), so only that load's displacement is pointed at a near_alloc float (asked for: 1.5). Also
 read with the Haste bit: 229191 / 2291ed (xmm7 = [6ec450] 1.0) - not touched. Set even with [Speed] Enabled=0. The
 speed module's own factors still only act while pl+0x1a8 is 1.0 (unchanged). t_speed checks the pointer.
+
+## Shorter plates, step 3: the offer plate at 75 % height (2026-12-10; guard.c l2d_height, style.c; `[Style] PlateHeight`)
+Revert point: branch 1.13-before-plate-height (d7d4732). Plan doc: "Shorter offer plates: step plan".
+An instance's controller (CD2LayCtrl, vtable 6418b8) keeps a 3 x 3 matrix at +0x20 (identity by 4d06c0); the resize
+1401a7730 -> vcall +0x70 (1a3a90) writes the scale into +0x20 (width) and +0x30 (height), applies the rotation +0x58
+(1a3440; angle 0 = a copy), stores +0x4c and recomputes +0x44 / +0x48 from the parent (+0x88 +0xc / +0xe) x scale +
++0x50 / +0x54 - so SetPos (1a3a00: +0x44 / +0x48 when stand-alone) goes after it. Attached controllers (+0x68)
+only store +0x4c. l2d_height(h, s): resize 1, then +0x30 = s. Every piece of the plate (body, outline, sparkles,
+the accept flash) is drawn through it; text keeps its size. Offline (bc01_00, layout 7 / 9): the context prompt is
+layout 7 with node 0x5a on sequence 0x19d, body pieces y 0..19 like the offer's. Applied every frame to the offer
+plate and its black copy; positions unchanged (step 5 moves them). t_offerdrain checks the matrix.

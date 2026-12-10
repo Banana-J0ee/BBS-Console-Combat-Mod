@@ -4225,6 +4225,13 @@ static void t_offerdrain(void) {
     for (int kind = 1; kind <= 2; kind++) {
         u16 node = kind == 1 ? 0x5a : 1;
         int back = test_plate_make(kind), h = test_plate_make(kind);
+        { extern float *test_l2d_matrix(int h); extern int l2d_height(int h, float sy);
+          float *m = test_l2d_matrix(h);
+          CHECK(m && l2d_height(h, 0.75f) && m[0] == 1.0f && m[4] == 0.75f && m[1] == 0 && m[3] == 0,
+                "kind %d: height-only resize: width 1, height 0.75 (%g %g)", kind, m ? m[0] : -1, m ? m[4] : -1);
+          FN(int, 0x1a7660, int, float, float)(h, 12, 34);
+          CHECK(l2d_height(h, 0.75f) && m[4] == 0.75f, "kind %d: again, every frame", kind);
+          l2d_height(h, 1.0f); CHECK(m[0] == 1.0f && m[4] == 1.0f, "kind %d: 1 = the game's", kind); }
         CHECK(back > 0 && h > 0, "kind %d: back %d and plate %d made", kind, back, h);
         test_shell_take(back, kind, 1);
         test_shell_take(h, kind, 0);

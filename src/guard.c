@@ -190,6 +190,19 @@ int l2d_control(int h) {
     if (h <= 0 || !G(u8*, 0x8f87fe0)) return 8;
     return FN(int, 0x1a60e0, int)(h);
 }
+/* Height-only resize.  The game's resize (1401a7730 -> controller vcall +0x70, 1401a3a90 for a layout) resets the
+   controller's 3 x 3 matrix at +0x20 and writes the scale into its width (+0x20) and height (+0x30) slots, then its
+   rotation (+0x58, 1a3440: a copy at 0).  Here: resize with 1, then the height slot alone.  Only for a controller
+   that stands alone (+0x68 = 0; attached ones keep their parent's matrix: the game only stores +0x4c for them).
+   The game's own rotate call (+0x80) would put it back to even scaling; nothing calls it on the plates. */
+int l2d_height(int h, float sy) {
+    u8 *c = inst_obj(h);
+    if (!c || *(u8**)(c + 0x68)) return 0;
+    FN(int, 0x1a7730, int, float)(h, 1.0f);
+    *(float*)(c + 0x30) = sy;
+    return 1;
+}
+float *test_l2d_matrix(int h) { u8 *c = inst_obj(h); return c ? (float*)(c + 0x20) : NULL; }
 void l2d_note(const char *what, int h) {
     u8 *c = inst_obj(h);
     LOG("   %s: handle %d, controller %p, data handle %d%s, control %d", what, h, (void*)c, c ? *(s32*)(c + 0x1c) : -1,

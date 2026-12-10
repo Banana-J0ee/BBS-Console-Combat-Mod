@@ -90,6 +90,7 @@ int  style_prompt_shown(void);
 void style_report(const char *when);   /* the offer's state into the log */
 void veh_first(void);                  /* the crash filter first in line again (main.c) */
 void l2d_note(const char *what, int h);
+int  l2d_height(int h, float sy);        /* height-only resize of a stand-alone instance (guard.c) */
 int  l2d_control(int h);                /* an instance's control, 8 = dead; safe with the 2D system gone (guard.c) */  /* debug: an instance's controller, control, data handle (guard.c) */
 int  menu_prompt_dim(u32 *lay, u32 *txt, float *lvl);   /* the shortcut list up: colours for a prompt that cannot be answered now */
 

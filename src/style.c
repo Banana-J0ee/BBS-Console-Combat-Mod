@@ -60,6 +60,7 @@ static int   c_on = 1;
 static float c_seconds = 6.0f;          /* how long the offer stands */
 static int   c_keep = 1;                /* an offer that runs out leaves the player in the style he is in */
 static int   c_air_change = 1;          /* a Command Style starts in the air too, instead of after falling to the ground */
+static float c_plate_h = 0.75f;         /* the offer plate's height (1 = the game's), width kept: l2d_height */
 static int   c_time = 1;                /* the time left in the menus' figures (16"0) at the plate's right end */
 static float c_time_w = 0.684f, c_time_h = 1.55f, c_time_t = 0.665f, c_time_red = 2;   /* c_time_red: seconds left when the figures turn red */   /* c_time_t: the tenths smaller */  /* ... narrower and taller than the menus' shape */
 static float c_time_x = 107, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its right end and middle, from the plate's
@@ -345,6 +346,7 @@ void style_frame(u8 *cmd, int hud, float x, float y) {
             if (g_debug) LOG("finisher: prompt shows %x '%s'", id, finisher_name(cmd));
         }
     }
+    l2d_height(h, c_plate_h);                                          /* every frame: the plate, flash and all */
     L2D_SetPos(h, x, y);
     /* the shortcut list up: no face button takes the offer - darkened, its name grey, its bar too (menu.c) */
     u32 lc, tc; float lv;
@@ -354,7 +356,7 @@ void style_frame(u8 *cmd, int hud, float x, float y) {
     /* the drain: the time left as the part of the plate still coloured; full again once taken (the flash) */
     float frac = g_active ? (g_total > 0 ? g_left / g_total : 0) : g_fin ? (g_fin_total > 0 ? g_fin_left / g_fin_total : 0) : 1;
     shell_cut(running ? frac : 1.0f);
-    if (g_back > 0) { L2D_SetPos(g_back, x, y); L2D_Show(g_back, hud); }
+    if (g_back > 0) { l2d_height(g_back, c_plate_h); L2D_SetPos(g_back, x, y); L2D_Show(g_back, hud); }
     /* the time left in figures, seconds and tenths (16"0), in the menus' munny / play-time digits (mp.c); only while
        the offer runs (not in the "taken" flash) */
     float left = g_active ? g_left : g_fin ? g_fin_left : -1;
@@ -393,6 +395,8 @@ int style_check(void) {
     c_seconds = ini_f("Seconds", c_seconds);
     c_keep = (int)ini_f("KeepStyle", (float)c_keep);
     c_air_change = (int)ini_f("AirChange", (float)c_air_change);
+    c_plate_h = ini_f("PlateHeight", c_plate_h);
+    if (c_plate_h < 0.3f) c_plate_h = 0.3f; if (c_plate_h > 1.5f) c_plate_h = 1.5f;
     c_time = (int)ini_f("OfferTime", (float)c_time);
     c_time_x = ini_f("OfferTimeX", c_time_x); c_time_y = ini_f("OfferTimeY", c_time_y);
     c_time_scale = ini_f("OfferTimeSize", c_time_scale);
