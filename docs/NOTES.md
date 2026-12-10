@@ -1902,3 +1902,4 @@ only store +0x4c. l2d_height(h, s): resize 1, then +0x30 = s. Every piece of the
 the accept flash) is drawn through it; text keeps its size. Offline (bc01_00, layout 7 / 9): the context prompt is
 layout 7 with node 0x5a on sequence 0x19d, body pieces y 0..19 like the offer's. Applied every frame to the offer
 plate and its black copy; positions unchanged (step 5 moves them). t_offerdrain checks the matrix.
+2026-12-10: PlateHeight 0.80 (asked for, after 0.75 looked good).
