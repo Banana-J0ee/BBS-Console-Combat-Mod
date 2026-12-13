@@ -1918,3 +1918,4 @@ l2d_height(PlateHeight) every frame, before its SetPos, and its name (node 0) an
 offer's shifts (OfferTextY on top of the height's own, OfferNameX for the name). The game makes a plate per prompt
 and may reuse handles, so prompt_fit writes absolute places: the layout's own offsets (taken at the first prompt,
 unchanged by then) + the shifts, only when they differ. Positions unchanged (step 5).
+2026-12-13: the context prompt's name is not moved right (asked for: OfferNameX for offers only); raised as before.

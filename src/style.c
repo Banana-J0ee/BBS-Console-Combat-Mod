@@ -282,8 +282,8 @@ static void text_raise(int h, u16 node, int dx) {
 }
 /* The game's context prompt plate (layout 7, node 0x5a on sequence 0x19d) to match the offer's: the same height and
    the same text places.  The game makes a new plate for each prompt and may reuse handles, so the texts are put at
-   an absolute place: the layout's own offsets (taken the first time, before any change) + the same shifts as the
-   offer's, written only when they differ (menu.c, every frame). */
+   an absolute place: the layout's own offsets (taken the first time, before any change) + the offer's raise (not
+   its OfferNameX), written only when they differ (menu.c, every frame). */
 float plate_height(void) { return c_plate_h; }
 static int shift_dy(void) { float r = (1.0f - c_plate_h) * 19 * 0.88f / 2 + c_text_y; return (int)(r >= 0 ? r + 0.5f : r - 0.5f); }
 void prompt_fit(int h) {
@@ -293,7 +293,7 @@ void prompt_fit(int h) {
         u8 *to = NULL;
         if (!FN(int, 0x1a66c0, int, u16, u8**, int)(h, nodes[i], &to, 0) || !to) continue;
         if (!have[i]) { ox[i] = (s8)to[0x2b4]; oy[i] = (s8)to[0x2b5]; have[i] = 1; }
-        int x = ox[i] + (i == 0 ? (int)(c_name_x + (c_name_x >= 0 ? 0.5f : -0.5f)) : 0), y = oy[i] - shift_dy();
+        int x = ox[i], y = oy[i] - shift_dy();                  /* raised only: OfferNameX is the offer's alone */
         if (x < -128) x = -128; if (x > 127) x = 127; if (y < -128) y = -128; if (y > 127) y = 127;
         if ((s8)to[0x2b4] != x || (s8)to[0x2b5] != y) FN(void, 0x125200, u8*, int, int)(to, (u8)(s8)x, (u8)(s8)y);
     }
