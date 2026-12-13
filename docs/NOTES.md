@@ -1910,3 +1910,4 @@ text object by 1401a66c0), once when the plate is made. Not testable offline (no
 debug log "plate text node .. raised".
 2026-12-10: OfferTextY 1 built in (asked for: one unit higher, name and button): 3 in all at 0.80.
 2026-12-13: correction - OfferTextY -1 built in: the texts 1 above the layout's place in all at 0.80 (asked for).
+2026-12-13: the name (node 0) alone 1 unit right (OfferNameX 1, the text's x offset +0x2b4; asked for).
