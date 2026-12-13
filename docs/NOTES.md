@@ -1908,3 +1908,4 @@ and the button picture (node 0x5a / 1) by round((1 - PlateHeight) x 19 x 0.88 / 
 through the text's signed y offset +0x2b5 (140125200 writes +0x2b4 / +0x2b5 and marks the text changed; the
 text object by 1401a66c0), once when the plate is made. Not testable offline (no text objects without the fonts);
 debug log "plate text node .. raised".
+2026-12-10: OfferTextY 1 built in (asked for: one unit higher, name and button): 3 in all at 0.80.
