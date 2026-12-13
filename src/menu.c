@@ -74,11 +74,15 @@ static float prompt_y(u8 *cmd) {
     int tall = *(int*)(cmd + 0x1a8) > 0 || (*(u32*)(cmd + 0x64) & 0x80);      /* style level 1 / 2, or linked */
     return c_prompt_y - (tall ? c_prompt_raise : 0.0f);
 }
-/* A Command Style / finisher offer sits right above the window (3 higher than a context prompt alone would: its
-   timer bar hangs under it).  A context prompt that is up at the same time goes above the offer. */
-static float c_prompt_stack = 16;      /* height of an offer's plate: how far above the offer the prompt sits */
-static float offer_y(u8 *cmd) { return prompt_y(cmd) - 3.0f; }
-static float context_y(u8 *cmd) { return style_prompt_shown() ? offer_y(cmd) - c_prompt_stack : prompt_y(cmd); }
+/* The plates are PlateHeight tall (l2d_height: they shrink towards their top), so the lower one - an offer, or a
+   context prompt alone - goes down by the height taken off (body 19 units at the node's 0.88): its bottom edge where
+   a full-height prompt's was, right above the window.  A context prompt up with an offer sits on it, the stacking
+   distance shrunk the same (the plates touched before and still do).  The offer's old 3 units (room for its timer
+   bar, gone) are dropped. */
+static float c_prompt_stack = 16;      /* at full height: how far above the offer the prompt sits */
+static float plate_drop(void) { return (1.0f - plate_height()) * 19 * 0.88f; }
+static float offer_y(u8 *cmd) { return prompt_y(cmd) + plate_drop(); }
+static float context_y(u8 *cmd) { return style_prompt_shown() ? offer_y(cmd) - c_prompt_stack * plate_height() : prompt_y(cmd) + plate_drop(); }
 static char  c_text[3][24] = { "Skills", "Items", "D-Link" };     /* "D-Link" is the game's own word for it */
 /* shortcut list (hold L1): the game's large "under the cursor" plate, which has room for a button's picture on its
    left, in grey.  Positions are in the plate's own units (it is drawn at 0.88) */

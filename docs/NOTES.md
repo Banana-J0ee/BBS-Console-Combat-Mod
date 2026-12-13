@@ -1919,3 +1919,10 @@ offer's shifts (OfferTextY on top of the height's own, OfferNameX for the name).
 and may reuse handles, so prompt_fit writes absolute places: the layout's own offsets (taken at the first prompt,
 unchanged by then) + the shifts, only when they differ. Positions unchanged (step 5).
 2026-12-13: the context prompt's name is not moved right (asked for: OfferNameX for offers only); raised as before.
+
+## Shorter plates, step 5: the spots (2026-12-13; menu.c offer_y / context_y)
+Asked for: the lower plate close to the window, no gap between the two. The plates shrink towards their top, so the
+lower one (an offer, or a prompt alone) goes down by (1 - PlateHeight) x 19 x 0.88 (3.34 at 0.80): its bottom edge
+where a full prompt's was. A prompt with an offer sits PromptAboveOffer x PlateHeight (12.8) above it (the same
+slight overlap as before). The offer's old -3 (its timer bar's room) dropped. The style / D-Link raise (8) as before.
+At PromptY 160: lower plate 163.34, prompt over an offer 150.54.
