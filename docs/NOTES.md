@@ -1926,3 +1926,4 @@ lower one (an offer, or a prompt alone) goes down by (1 - PlateHeight) x 19 x 0.
 where a full prompt's was. A prompt with an offer sits PromptAboveOffer x PlateHeight (12.8) above it (the same
 slight overlap as before). The offer's old -3 (its timer bar's room) dropped. The style / D-Link raise (8) as before.
 At PromptY 160: lower plate 163.34, prompt over an offer 150.54.
+2026-12-13: PromptY 159 and HeaderShift -5.5 (asked for: the plates and the Commands / Style / D-Link window 1 up; also set in the user's ini, backup bbskh2.ini.before_prompt159_20261213).

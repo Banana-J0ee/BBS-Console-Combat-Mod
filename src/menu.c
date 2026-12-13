@@ -66,9 +66,9 @@ static u32   c_col_title[3] = { 0x00ffff, 0xc8ff64, 0xffffff };    /* ... and th
 static int   c_link_solid = 1;         /* D-Link rows not under the cursor opaque, as the other lists' rows (the game draws them at alpha a0) */
 static int   c_plates_solid = 1;       /* the menu's entries and the Magic / Items rows: their coloured frame opaque (the game draws it at alpha a0) */
 static int   c_link_bright = 1;        /* D-Link rows not under the cursor in full colour, as the other lists' rows (the game draws them dark) */
-static float c_head_dy = -4.5f;        /* the "COMMANDS" gauge window: moved by this from the game's place (table row 1) */
+static float c_head_dy = -5.5f;        /* the "COMMANDS" gauge window: moved by this from the game's place (table row 1) */
 static float head_y(void) { return (float)G(s16, 0x818308 + 4) + c_head_dy; }
-static float c_prompt_x = 2, c_prompt_y = 160;     /* context prompt (Save, Talk, Open ...): above the window, as KH2's reaction command */
+static float c_prompt_x = 2, c_prompt_y = 159;     /* context prompt (Save, Talk, Open ...): above the window, as KH2's reaction command */
 static float c_prompt_raise = 8;       /* ... and this much higher while a Command Style or a D-Link is active: their windows are taller */
 static float prompt_y(u8 *cmd) {
     int tall = *(int*)(cmd + 0x1a8) > 0 || (*(u32*)(cmd + 0x64) & 0x80);      /* style level 1 / 2, or linked */

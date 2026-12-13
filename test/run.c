@@ -1832,9 +1832,9 @@ static void t_style(void) {
         CHECK(!*test_style_active(), "and it runs out as before");
         *(u16*)(cmd + 0x190) = 0x154; *(u16*)(pl + 0x304) = st; }
     {   extern float test_context_y(u8 *cmd), test_offer_y(u8 *cmd); extern int menu_react_prompt(u8 *cmd);
-        CHECK(fabsf(test_context_y(cmd) - 163.344f) < 0.01f, "no offer: a context prompt by the window, its bottom where a full plate's was (%.3f)", test_context_y(cmd));
+        CHECK(fabsf(test_context_y(cmd) - 162.344f) < 0.01f, "no offer: a context prompt by the window, its bottom where a full plate's was (%.3f)", test_context_y(cmd));
         CHECK(site() == 2 && *test_style_active() && *test_style_left() == 359.0f, "next full gauge: a new offer");
-        CHECK(fabsf(test_offer_y(cmd) - 163.344f) < 0.01f && fabsf(test_context_y(cmd) - 150.544f) < 0.01f, "offer up: by the window (%.3f), a context prompt right on it (%.3f)", test_offer_y(cmd), test_context_y(cmd));
+        CHECK(fabsf(test_offer_y(cmd) - 162.344f) < 0.01f && fabsf(test_context_y(cmd) - 149.544f) < 0.01f, "offer up: by the window (%.3f), a context prompt right on it (%.3f)", test_offer_y(cmd), test_context_y(cmd));
         /* a context prompt is up as well: triangle answers the prompt, the offer stays */
         G(u32, 0x8f64930) = 0x1000; G(u32, 0x8f64934) = 0x1000; G(u32, 0x8f6493c) = 0x1000; G(u16, 0x8f6499c) = 0;
         *(u32*)(cmd + 0x60) |= 0x40000;
