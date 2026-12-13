@@ -1909,3 +1909,4 @@ through the text's signed y offset +0x2b5 (140125200 writes +0x2b4 / +0x2b5 and 
 text object by 1401a66c0), once when the plate is made. Not testable offline (no text objects without the fonts);
 debug log "plate text node .. raised".
 2026-12-10: OfferTextY 1 built in (asked for: one unit higher, name and button): 3 in all at 0.80.
+2026-12-13: correction - OfferTextY -1 built in: the texts 1 above the layout's place in all at 0.80 (asked for).
