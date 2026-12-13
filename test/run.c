@@ -4232,6 +4232,11 @@ static void t_offerdrain(void) {
           FN(int, 0x1a7660, int, float, float)(h, 12, 34);
           CHECK(l2d_height(h, 0.75f) && m[4] == 0.75f, "kind %d: again, every frame", kind);
           l2d_height(h, 1.0f); CHECK(m[0] == 1.0f && m[4] == 1.0f, "kind %d: 1 = the game's", kind); }
+        { extern void test_text_raise(int h, u16 node); u8 *to = NULL;
+          if (FN(int, 0x1a66c0, int, u16, u8**, int)(h, 0, &to, 0) && to) {
+              int x = (s8)to[0x2b4], y = (s8)to[0x2b5]; test_text_raise(h, 0);
+              CHECK((s8)to[0x2b4] == x && (s8)to[0x2b5] == y - 2, "kind %d: the name raised 2 at 0.80 (y %d -> %d), x kept", kind, y, (s8)to[0x2b5]);
+          } else printf("  (kind %d: no text object offline)\n", kind); }
         CHECK(back > 0 && h > 0, "kind %d: back %d and plate %d made", kind, back, h);
         test_shell_take(back, kind, 1);
         test_shell_take(h, kind, 0);

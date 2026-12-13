@@ -61,6 +61,7 @@ static float c_seconds = 6.0f;          /* how long the offer stands */
 static int   c_keep = 1;                /* an offer that runs out leaves the player in the style he is in */
 static int   c_air_change = 1;          /* a Command Style starts in the air too, instead of after falling to the ground */
 static float c_plate_h = 0.80f;         /* the offer plate's height (1 = the game's), width kept: l2d_height */
+static float c_text_y = 0;              /* units more (or less) the plate's texts are raised beyond the height's own */
 static int   c_time = 1;                /* the time left in the menus' figures (16"0) at the plate's right end */
 static float c_time_w = 0.684f, c_time_h = 1.55f, c_time_t = 0.665f, c_time_red = 2;   /* c_time_red: seconds left when the figures turn red */   /* c_time_t: the tenths smaller */  /* ... narrower and taller than the menus' shape */
 static float c_time_x = 107, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its right end and middle, from the plate's
@@ -263,6 +264,20 @@ static void shell_cut(float f) {
 static int back_alive(void) { l2d_live(&g_back); return g_back > 0 && L2D_GetControl(g_back) != 8; }
 static void back_destroy(void) { if (g_back > 0 && back_alive()) L2D_Destroy(g_back); g_back = 0; }
 /* the black copy: the same plate, made before the front one (same priority: the later-made one is drawn over) */
+/* Text does not follow the plate's height (l2d_height): the plate shrinks towards its top, its texts stay.  Raised
+   by half the height taken off (body 19 units at the node's 0.88) through the text's own y offset (+0x2b5, signed,
+   140125200 sets +0x2b4 / +0x2b5 and marks it changed; the text object of a node by 1401a66c0) - x kept. */
+static void text_raise(int h, u16 node) {
+    float r = (1.0f - c_plate_h) * 19 * 0.88f / 2 + c_text_y;
+    int dy = (int)(r >= 0 ? r + 0.5f : r - 0.5f);
+    u8 *to = NULL;
+    if (!dy || !FN(int, 0x1a66c0, int, u16, u8**, int)(h, node, &to, 0) || !to) return;
+    int y = (s8)to[0x2b5] - dy;
+    if (y < -128) y = -128; if (y > 127) y = 127;
+    FN(void, 0x125200, u8*, int, int)(to, to[0x2b4], (u8)(s8)y);
+    static int logged;
+    if (g_debug && logged < 4) { logged++; LOG("style: plate text node %x raised %d (y offset %d -> %d)", node, dy, y + dy, (s8)to[0x2b5]); }
+}
 static int plate_make(int kind) {
     int file = G(int, 0x10f9ed48), sq = G(int, 0x10f9ed4c);         /* bc01_00.l2d and its sprite block */
     G(u8, 0x8f88028) = 0; G(u8, 0x8f8802a) = 0;                     /* created hidden, HUD group */
@@ -326,6 +341,7 @@ void style_frame(u8 *cmd, int hud, float x, float y) {
         if (g_plate <= 0) { g_plate = 0; back_destroy(); return; }
         L2D_SetNodeText(g_plate, plate_node(kind), "\xf5g");          /* the style button's icon */
         shell_take(g_plate, kind, 0);
+        text_raise(g_plate, 0); text_raise(g_plate, plate_node(kind));  /* the name and the button picture */
     }
     if (!running) back_destroy();                                       /* taken: the black copy goes */
     else if (g_back > 0 && !back_alive()) g_back = 0;
@@ -396,6 +412,7 @@ int style_check(void) {
     c_keep = (int)ini_f("KeepStyle", (float)c_keep);
     c_air_change = (int)ini_f("AirChange", (float)c_air_change);
     c_plate_h = ini_f("PlateHeight", c_plate_h);
+    c_text_y = ini_f("OfferTextY", c_text_y);
     if (c_plate_h < 0.3f) c_plate_h = 0.3f; if (c_plate_h > 1.5f) c_plate_h = 1.5f;
     c_time = (int)ini_f("OfferTime", (float)c_time);
     c_time_x = ini_f("OfferTimeX", c_time_x); c_time_y = ini_f("OfferTimeY", c_time_y);
@@ -435,6 +452,7 @@ int *test_style_keep(void) { return &c_keep; }
 int *test_style_air(void) { return &c_air_change; }
 u64 test_h_style_air(Ctx *c) { return h_style_air(c); }
 int test_plate_make(int kind) { return plate_make(kind); }
+void test_text_raise(int h, u16 node) { text_raise(h, node); }
 void test_shell_take(int h, int kind, int black) { shell_take(h, kind, black); }
 void test_shell_cut(float f) { shell_cut(f); }
 int test_shell_n(int *x0, int *x1) { *x0 = g_sh_x0; *x1 = g_sh_x1; return g_sh_n; }

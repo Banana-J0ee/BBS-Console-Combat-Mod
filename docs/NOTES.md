@@ -1903,3 +1903,8 @@ the accept flash) is drawn through it; text keeps its size. Offline (bc01_00, la
 layout 7 with node 0x5a on sequence 0x19d, body pieces y 0..19 like the offer's. Applied every frame to the offer
 plate and its black copy; positions unchanged (step 5 moves them). t_offerdrain checks the matrix.
 2026-12-10: PlateHeight 0.80 (asked for, after 0.75 looked good).
+Text keeps its place under l2d_height (the plate shrinks towards its top): style.c text_raise lifts the name (node 0)
+and the button picture (node 0x5a / 1) by round((1 - PlateHeight) x 19 x 0.88 / 2) + `OfferTextY` (2 at 0.80)
+through the text's signed y offset +0x2b5 (140125200 writes +0x2b4 / +0x2b5 and marks the text changed; the
+text object by 1401a66c0), once when the plate is made. Not testable offline (no text objects without the fonts);
+debug log "plate text node .. raised".
