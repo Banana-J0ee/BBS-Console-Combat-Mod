@@ -280,6 +280,24 @@ static void text_raise(int h, u16 node, int dx) {
     static int logged;
     if (g_debug && logged < 4) { logged++; LOG("style: plate text node %x raised %d (y offset %d -> %d)", node, dy, y + dy, (s8)to[0x2b5]); }
 }
+/* The game's context prompt plate (layout 7, node 0x5a on sequence 0x19d) to match the offer's: the same height and
+   the same text places.  The game makes a new plate for each prompt and may reuse handles, so the texts are put at
+   an absolute place: the layout's own offsets (taken the first time, before any change) + the same shifts as the
+   offer's, written only when they differ (menu.c, every frame). */
+float plate_height(void) { return c_plate_h; }
+static int shift_dy(void) { float r = (1.0f - c_plate_h) * 19 * 0.88f / 2 + c_text_y; return (int)(r >= 0 ? r + 0.5f : r - 0.5f); }
+void prompt_fit(int h) {
+    static int have[2]; static s8 ox[2], oy[2];
+    static const u16 nodes[2] = { 0, 0x5a };
+    for (int i = 0; i < 2; i++) {
+        u8 *to = NULL;
+        if (!FN(int, 0x1a66c0, int, u16, u8**, int)(h, nodes[i], &to, 0) || !to) continue;
+        if (!have[i]) { ox[i] = (s8)to[0x2b4]; oy[i] = (s8)to[0x2b5]; have[i] = 1; }
+        int x = ox[i] + (i == 0 ? (int)(c_name_x + (c_name_x >= 0 ? 0.5f : -0.5f)) : 0), y = oy[i] - shift_dy();
+        if (x < -128) x = -128; if (x > 127) x = 127; if (y < -128) y = -128; if (y > 127) y = 127;
+        if ((s8)to[0x2b4] != x || (s8)to[0x2b5] != y) FN(void, 0x125200, u8*, int, int)(to, (u8)(s8)x, (u8)(s8)y);
+    }
+}
 static int plate_make(int kind) {
     int file = G(int, 0x10f9ed48), sq = G(int, 0x10f9ed4c);         /* bc01_00.l2d and its sprite block */
     G(u8, 0x8f88028) = 0; G(u8, 0x8f8802a) = 0;                     /* created hidden, HUD group */

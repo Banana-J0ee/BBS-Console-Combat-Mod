@@ -1911,3 +1911,10 @@ debug log "plate text node .. raised".
 2026-12-10: OfferTextY 1 built in (asked for: one unit higher, name and button): 3 in all at 0.80.
 2026-12-13: correction - OfferTextY -1 built in: the texts 1 above the layout's place in all at 0.80 (asked for).
 2026-12-13: the name (node 0) alone 1 unit right (OfferNameX 1, the text's x offset +0x2b4; asked for).
+
+## Shorter plates, step 4: the context prompt (2026-12-13; menu.c type 5, style.c prompt_fit)
+The game's context prompt plate (type 5 at cmd+0x298; layout 7, node 0x5a on sequence 0x19d) gets the same
+l2d_height(PlateHeight) every frame, before its SetPos, and its name (node 0) and button picture (node 0x5a) the
+offer's shifts (OfferTextY on top of the height's own, OfferNameX for the name). The game makes a plate per prompt
+and may reuse handles, so prompt_fit writes absolute places: the layout's own offsets (taken at the first prompt,
+unchanged by then) + the shifts, only when they differ. Positions unchanged (step 5).

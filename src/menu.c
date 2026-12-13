@@ -852,7 +852,9 @@ static void MSABI plate_update_hook(u8 *P) {
     } else if (type == 5) {
         /* the game stacks the prompt on the Attack row, one step further right per style level (table rows 4.. =
            x 65, 130, 195); here it always sits at the same place above the gauge window */
+        l2d_height(h, plate_height());                  /* as short as the offer's plate (resize first, then the place) */
         L2D_SetPos(h, c_prompt_x, context_y(cmd));
+        prompt_fit(h);                                  /* its name and button picture placed like the offer's */
         /* under an open Magic / Items / D-Link list (rows 12 / 13): the game's own priority for it put it over the
            Magic and Items rows (made earlier than the prompt; the D-Link rows are made when that list opens) */
         if (link_open(cmd) || g_state == S_MAGIC || g_state == S_ITEM) L2D_SetPriority(h, 11);

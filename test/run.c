@@ -4232,6 +4232,14 @@ static void t_offerdrain(void) {
           FN(int, 0x1a7660, int, float, float)(h, 12, 34);
           CHECK(l2d_height(h, 0.75f) && m[4] == 0.75f, "kind %d: again, every frame", kind);
           l2d_height(h, 1.0f); CHECK(m[0] == 1.0f && m[4] == 1.0f, "kind %d: 1 = the game's", kind); }
+        if (kind == 1) { extern float plate_height(void); extern void prompt_fit(int h); extern float *test_l2d_matrix(int h); extern int l2d_height(int h, float sy);
+          int ph = FN(int, 0x1a4ec0, int, u16, int, void*)(G(int, 0x10f9ed48), 7, 0, NULL);
+          FN(int, 0x1a7fb0, int, u16, int, u16, int)(ph, 0x5a, G(int, 0x10f9ed4c), 0x19d, 0);
+          float *pm = test_l2d_matrix(ph);
+          CHECK(ph > 0 && pm && l2d_height(ph, plate_height()) && pm[0] == 1.0f && pm[4] == 0.80f,
+                "the context prompt plate (layout 7, 0x19d): as short as the offer's (%g)", pm ? pm[4] : -1);
+          prompt_fit(ph); prompt_fit(ph);                 /* no text objects offline: must just do nothing */
+          FN(void, 0x1a57f0, int)(ph); }
         { extern void test_text_raise(int h, u16 node); u8 *to = NULL;
           if (FN(int, 0x1a66c0, int, u16, u8**, int)(h, 0, &to, 0) && to) {
               int x = (s8)to[0x2b4], y = (s8)to[0x2b5]; test_text_raise(h, 0);
