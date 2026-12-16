@@ -77,7 +77,7 @@ static float c_time_x = 107, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its 
    where the game runs it.  Our offers go with it.  The bar: hud_timer_bar (the old offer bar) in the gap between the
    gauge window and the Attack row. */
 static float c_style_time = 25;         /* seconds; 0 = no timer */
-static float c_sbar_x = 16.5f, c_sbar_y = 196.5f, c_sbar_w = 84, c_sbar_h = 2.6f;   /* the bar: left, top, size */
+static float c_sbar_x = 19.5f, c_sbar_y = 196.5f, c_sbar_w = 84, c_sbar_h = 2.6f;   /* the bar: left, top, size */
 static u32   c_sbar_col = 0x8020a0ff;   /* its fill (the old offer bar's orange) */
 static int   g_st_on;                   /* a style is being timed */
 static u16   g_st_id;                   /* ... the style it times (cmd+0x188 as last taken) */

@@ -1942,3 +1942,4 @@ the Attack row (198), placed from the user's screenshot. t_style.
 2026-12-16: the style timer starts when the new style is recorded (+0x188, ~1.1 s after the level goes up; the log showed two starts and a refill). Asked for: option 1.
 2026-12-16: StyleBarY 196.5 (asked for: lower, into the gap; from the screenshot ~3 units).
 2026-12-16: the menu rows 1 down (AttackY 199, MagicY 214, ItemY 229, LinkY 244; asked for; also in the user's ini, backup bbskh2.ini.before_rows_down_20261216).
+2026-12-16: StyleBarX 19.5 (asked for: a little right).
