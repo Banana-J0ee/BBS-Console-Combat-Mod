@@ -1939,3 +1939,4 @@ level << 16; dt = cmd+0x20 (0 in the pause); finisher playing = +0x60 & 0xc000; 
 2.6 high) at (16.5, 193.5), 84 wide: the gap between the gauge window (layout 5 frame, spr 33 y -1..22 at 0.88) and
 the Attack row (198), placed from the user's screenshot. t_style.
 2026-12-16: the finisher pause taken out (asked for: it paused in ordinary combos too - cmd+0x60 0xc000 is not only a finisher).
+2026-12-16: the style timer starts when the new style is recorded (+0x188, ~1.1 s after the level goes up; the log showed two starts and a refill). Asked for: option 1.

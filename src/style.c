@@ -80,7 +80,9 @@ static float c_style_time = 25;         /* seconds; 0 = no timer */
 static float c_sbar_x = 16.5f, c_sbar_y = 193.5f, c_sbar_w = 84, c_sbar_h = 2.6f;   /* the bar: left, top, size */
 static u32   c_sbar_col = 0x8020a0ff;   /* its fill (the old offer bar's orange) */
 static int   g_st_on;                   /* a style is being timed */
-static u32   g_st_key;                  /* ... which (style id | level << 16) */
+static u16   g_st_id;                   /* ... the style it times (cmd+0x188 as last taken) */
+static int   g_st_lv;                   /* ... and its level */
+static float g_st_wait;                 /* ticks a level change has waited for its style to be recorded */
 static float g_st_left;                 /* ticks left */
 static int   g_sbar;                    /* the bar's instance */
 static int   g_active;                  /* an offer is up */
@@ -110,18 +112,22 @@ void style_timer_tick(u8 *cmd) {
     if (!c_on || c_style_time <= 0 || !cmd) { g_st_on = 0; return; }
     int lv = *(int*)(cmd + 0x1a8);
     u32 f60 = *(u32*)(cmd + 0x60), f64 = *(u32*)(cmd + 0x64);
-    if (lv <= 0 || (f60 & 0x40000) || (f64 & 0x80)) { g_st_on = 0; return; }
-    u32 key = *(u16*)(cmd + 0x188) | (u32)lv << 16;
-    if (!g_st_on || key != g_st_key) {
-        g_st_on = 1; g_st_key = key; g_st_left = c_style_time * 60.0f;
-        if (g_debug) LOG("style: timer starts, style %x level %d, %.0f s", key & 0xffff, lv, c_style_time);
-    }
-    /* no pause for a finisher (asked for: cmd+0x60 0xc000 is also set in ordinary combos) */
+    u16 id = *(u16*)(cmd + 0x188);
     float dt = *(float*)(cmd + 0x20);
     if (!(dt >= 0) || dt > 6) dt = 1;
+    if (lv <= 0 || (f60 & 0x40000) || (f64 & 0x80)) { g_st_on = 0; g_st_id = id; g_st_lv = 0; g_st_wait = 0; return; }
+    /* A change takes two steps (seen in the log): the level goes up when the style is accepted, the new style
+       (+0x188) is recorded ~1.1 s later, when the change has played.  The timer starts at the second: the style
+       is in.  A level change whose style stays the same 3 s (none seen) starts it anyway. */
+    if (id != g_st_id || (lv != g_st_lv && (g_st_wait += dt) > 180)) {
+        g_st_on = 1; g_st_id = id; g_st_lv = lv; g_st_wait = 0; g_st_left = c_style_time * 60.0f;
+        if (g_debug) LOG("style: timer starts, style %x level %d, %.0f s", id, lv, c_style_time);
+    } else if (lv != g_st_lv) { g_st_on = 0; return; }           /* the change is playing: no timer, no bar */
+    if (!g_st_on) return;
+    /* no pause for a finisher (asked for: cmd+0x60 0xc000 is also set in ordinary combos) */
     g_st_left -= dt;
     if (g_st_left > 0) return;
-    LOG("style: time out, style %x level %d ends", key & 0xffff, lv);
+    LOG("style: time out, style %x level %d ends", id, lv);
     g_active = 0; g_fin = 0;                                    /* our offers go with it */
     FN(void, 0x232c10, u8*)(cmd);
     g_st_on = 0;
