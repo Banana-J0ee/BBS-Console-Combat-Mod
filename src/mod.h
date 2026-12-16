@@ -90,6 +90,7 @@ int  style_prompt_shown(void);
 void style_report(const char *when);   /* the offer's state into the log */
 void veh_first(void);                  /* the crash filter first in line again (main.c) */
 void l2d_note(const char *what, int h);
+void  style_timer_tick(u8 *cmd);         /* the Command Style timer (style.c), from the command update */
 float plate_height(void);              /* the offer / prompt plates' height (style.c, PlateHeight) */
 void prompt_fit(int h);                /* the context prompt's texts placed like the offer's (style.c) */
 int  l2d_height(int h, float sy);        /* height-only resize of a stand-alone instance (guard.c) */

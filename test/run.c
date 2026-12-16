@@ -1914,7 +1914,34 @@ static void t_style(void) {
         CHECK(*(int*)(cmd + 0x1a8) == 0 && *(float*)(cmd + 0x130) == 0.0f, "KeepStyle = 0: back to the normal style, gauge empty (level %d, gauge %.0f)", *(int*)(cmd + 0x1a8), *(float*)(cmd + 0x130));
         *test_style_keep() = 1;
         /* a finisher that is USED still ends the style: the bit is only away for the offer's own call */
-        CHECK(*(u32*)(cmd + 0x64) & 0x20, "the revert-after-a-finisher flag is in place for a finisher that is used"); }
+        CHECK(*(u32*)(cmd + 0x64) & 0x20, "the revert-after-a-finisher flag is in place for a finisher that is used");
+        /* the Command Style timer: 25 s from each new style, paused by a finisher, out = the game's end of a style */
+        { extern float *test_style_timer(void); extern int test_style_timer_on(void); extern void style_timer_tick(u8 *cmd);
+          float dt_keep = *(float*)(cmd + 0x20); *(float*)(cmd + 0x20) = 1.0f; *(int*)(cmd + 0x9c) = 0;
+          *(int*)(cmd + 0x1a8) = 1; *(u16*)(cmd + 0x188) = 0x154; *(u16*)(cmd + 0x190) = 0x151; *(u32*)(cmd + 0x60) = 0; *(u32*)(cmd + 0x64) = 0x30;
+          *(float*)(cmd + 0x130) = *(float*)(cmd + 0x138) = 150.0f;
+          style_timer_tick(cmd);
+          CHECK(test_style_timer_on() && *test_style_timer() == 1499.0f, "style timer: starts at 25 s with the style (%.0f ticks left)", *test_style_timer());
+          for (int i = 0; i < 998; i++) style_timer_tick(cmd);
+          *(u32*)(cmd + 0x60) = 0x4000; for (int i = 0; i < 300; i++) style_timer_tick(cmd);
+          CHECK(*test_style_timer() == 501.0f, "a finisher playing: paused (%.0f)", *test_style_timer());
+          *(u32*)(cmd + 0x60) = 0; *(float*)(cmd + 0x20) = 0; for (int i = 0; i < 50; i++) style_timer_tick(cmd);
+          CHECK(*test_style_timer() == 501.0f, "the game paused (frame time 0): paused (%.0f)", *test_style_timer());
+          *(float*)(cmd + 0x20) = 1.0f;
+          *(int*)(cmd + 0x1a8) = 2; *(u16*)(cmd + 0x188) = 0x157; style_timer_tick(cmd);
+          CHECK(*test_style_timer() == 1499.0f, "a new style: the timer starts again (%.0f)", *test_style_timer());
+          *(int*)(cmd + 0x1a8) = 1; *(u16*)(cmd + 0x188) = 0x154; style_timer_tick(cmd);
+          for (int i = 0; i < 1498; i++) style_timer_tick(cmd);
+          CHECK(*(int*)(cmd + 0x1a8) == 1 && test_style_timer_on(), "one tick before the end: still in the style");
+          style_timer_tick(cmd);
+          CHECK(*(int*)(cmd + 0x1a8) == 0 && !test_style_timer_on() && *(u16*)(cmd + 0x190) == 0x151 && !(*(u32*)(cmd + 0x64) & 0x100),
+                "time out: the game's end of a style - back to the normal style, not level 1 (level %d)", *(int*)(cmd + 0x1a8));
+          *(int*)(cmd + 0x1a8) = 1; *(u32*)(cmd + 0x60) = 0x40000; style_timer_tick(cmd);
+          CHECK(!test_style_timer_on(), "a forced style: no timer");
+          *(u32*)(cmd + 0x60) = 0; *(u32*)(cmd + 0x64) = 0xb0; style_timer_tick(cmd);
+          CHECK(!test_style_timer_on(), "linked (D-Link): no timer");
+          *(u32*)(cmd + 0x64) = 0x30; *(int*)(cmd + 0x1a8) = 0; style_timer_tick(cmd); *(float*)(cmd + 0x20) = dt_keep; }
+      }
       }
     /* a Command Style starts in the air: the start (28a950) is told "on the ground"; finisher-type and other changes are not */
     { extern int *test_style_air(void); extern u64 test_h_style_air(Ctx *c);

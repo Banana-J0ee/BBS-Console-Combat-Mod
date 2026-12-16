@@ -1927,3 +1927,14 @@ where a full prompt's was. A prompt with an offer sits PromptAboveOffer x PlateH
 slight overlap as before). The offer's old -3 (its timer bar's room) dropped. The style / D-Link raise (8) as before.
 At PromptY 160: lower plate 163.34, prompt over an offer 150.54.
 2026-12-13: PromptY 159 and HeaderShift -5.5 (asked for: the plates and the Commands / Style / D-Link window 1 up; also set in the user's ini, backup bbskh2.ini.before_prompt159_20261213).
+
+## Command Style timer (2026-12-16; style.c style_timer_tick, menu.c cmd_update_hook; `[Style] StyleTime`)
+Asked for: a style lasts 25 s, restarted by each new style; out = back to the normal style (not level 1), the offers
+gone; paused during a finisher; forced styles alone. The game ends a style itself in 140232c10 (called at 2367ef
+when the shown gauge +0x138 is 0 with +0x64 bit 0x10): finisher dropped (bit 0x20000 + 206400), 2371d0(cmd, 0),
+1ce5b0(+0x190, 0x151), 237f20(cmd, 4), +0x160..0x178 cleared, +0x64 &= ~0x100. Run from cmd_update_hook before the
+game's update (same context). D-Links end by +0x358 (219e20) at 2366c0 - not touched. Timer key = +0x188 (style) |
+level << 16; dt = cmd+0x20 (0 in the pause); finisher playing = +0x60 & 0xc000; forced = +0x60 & 0x40000; linked =
++0x64 & 0x80. Needs the menu module (its cmd vtable hook). Bar: hud_timer_bar (the old offer bar, orange 8020a0ff,
+2.6 high) at (16.5, 193.5), 84 wide: the gap between the gauge window (layout 5 frame, spr 33 y -1..22 at 0.88) and
+the Attack row (198), placed from the user's screenshot. t_style.

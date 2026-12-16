@@ -68,6 +68,21 @@ static float c_time_w = 0.684f, c_time_h = 1.55f, c_time_t = 0.665f, c_time_red 
 static float c_time_x = 107, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its right end and middle, from the plate's
                                                                         place; its size (1 = the menus') */
 
+/* The Command Style timer (2026-12-16): a style lasts StyleTime seconds, restarted by every new style (cmd+0x188 the
+   style, +0x1a8 its level), paused while a finisher plays (cmd+0x60 0xc000) and in the game's pause (its frame time
+   cmd+0x20 is 0 there); forced styles (cmd+0x60 0x40000) and D-Links (+0x64 0x80) left alone.  Out: the game's own
+   end of a style, 140232c10 (what the update runs when the gauge empties in a style, 2367ef): an available finisher
+   dropped (206400), level 0 (2371d0), no candidate (1ce5b0 0x151), back to the normal style (237f20(cmd, 4)), the
+   counters and the "full" flag cleared - from the command update (menu.c cmd_update_hook, before the game's update),
+   where the game runs it.  Our offers go with it.  The bar: hud_timer_bar (the old offer bar) in the gap between the
+   gauge window and the Attack row. */
+static float c_style_time = 25;         /* seconds; 0 = no timer */
+static float c_sbar_x = 16.5f, c_sbar_y = 193.5f, c_sbar_w = 84, c_sbar_h = 2.6f;   /* the bar: left, top, size */
+static u32   c_sbar_col = 0x8020a0ff;   /* its fill (the old offer bar's orange) */
+static int   g_st_on;                   /* a style is being timed */
+static u32   g_st_key;                  /* ... which (style id | level << 16) */
+static float g_st_left;                 /* ticks left */
+static int   g_sbar;                    /* the bar's instance */
 static int   g_active;                  /* an offer is up */
 static u8   *g_cmd;                     /* ... on this command object */
 static float g_left, g_total;           /* ticks (60 per second) */
@@ -89,6 +104,30 @@ static float ini_f(const char *key, float def) {
 }
 
 int style_prompt_active(void) { return g_active || g_fin; }
+
+/* the command update, before the game's: count the style down, end it when out */
+void style_timer_tick(u8 *cmd) {
+    if (!c_on || c_style_time <= 0 || !cmd) { g_st_on = 0; return; }
+    int lv = *(int*)(cmd + 0x1a8);
+    u32 f60 = *(u32*)(cmd + 0x60), f64 = *(u32*)(cmd + 0x64);
+    if (lv <= 0 || (f60 & 0x40000) || (f64 & 0x80)) { g_st_on = 0; return; }
+    u32 key = *(u16*)(cmd + 0x188) | (u32)lv << 16;
+    if (!g_st_on || key != g_st_key) {
+        g_st_on = 1; g_st_key = key; g_st_left = c_style_time * 60.0f;
+        if (g_debug) LOG("style: timer starts, style %x level %d, %.0f s", key & 0xffff, lv, c_style_time);
+    }
+    if (f60 & 0xc000) return;                                   /* a finisher plays */
+    float dt = *(float*)(cmd + 0x20);
+    if (!(dt >= 0) || dt > 6) dt = 1;
+    g_st_left -= dt;
+    if (g_st_left > 0) return;
+    LOG("style: time out, style %x level %d ends", key & 0xffff, lv);
+    g_active = 0; g_fin = 0;                                    /* our offers go with it */
+    FN(void, 0x232c10, u8*)(cmd);
+    g_st_on = 0;
+}
+float *test_style_timer(void) { return &g_st_left; }
+int test_style_timer_on(void) { return g_st_on; }
 int style_prompt_shown(void) { return c_on && (g_active || g_fin || g_flash > 0); }     /* the offer's plate is on screen */
 
 static u64 MSABI style_decide(Ctx *c) {
@@ -324,8 +363,9 @@ void style_shutdown(void) {
     STEP("plate", g_plate, { if (g_plate > 0) L2D_Destroy(g_plate); g_plate = 0; g_plate_cand = 0; g_sh_n = 0; });
     STEP("time", g_time, time_destroy());
     STEP("back", g_back, back_destroy());
+    STEP("style bar", g_sbar, hud_timer_bar(&g_sbar, 0, 0, 0, 0, -1, 0, 0, 0));
     #undef STEP
-    g_active = 0; g_fin = 0; g_flash = 0;
+    g_active = 0; g_fin = 0; g_flash = 0; g_st_on = 0;
     g_cmd = NULL; g_fin_cmd = NULL;
     if (g_debug) LOG("style: offer state cleared (plate %d back %d time %d)", g_plate, g_back, g_time);
 }
@@ -334,6 +374,10 @@ void style_shutdown(void) {
 void style_frame(u8 *cmd, int hud, float x, float y) {
     if (!c_on) return;
     u32 f60 = cmd ? *(u32*)(cmd + 0x60) : 0, f64 = cmd ? *(u32*)(cmd + 0x64) : 0;
+    /* the style timer's bar: only while a style is timed */
+    if (g_st_on && cmd && *(int*)(cmd + 0x1a8) > 0)
+        hud_timer_bar(&g_sbar, c_sbar_x, c_sbar_y, c_sbar_w, c_sbar_h, g_st_left / (c_style_time * 60.0f), c_sbar_col, 8, hud);
+    else if (g_sbar) hud_timer_bar(&g_sbar, 0, 0, 0, 0, -1, 0, 0, 0);
     /* an offer ends without its hook when the situation it was made in is gone (new room, D-Link, deck loss ...) */
     if (g_active && (!cmd || cmd != g_cmd || !(f64 & 0x100) || (f64 & 0x82) || (f60 & 0x20000) ||
                      *(int*)(cmd + 0x1a8) >= 2 || *(u16*)(cmd + 0x190) == 0x151)) g_active = 0;
@@ -431,6 +475,9 @@ int style_check(void) {
     c_seconds = ini_f("Seconds", c_seconds);
     c_keep = (int)ini_f("KeepStyle", (float)c_keep);
     c_air_change = (int)ini_f("AirChange", (float)c_air_change);
+    c_style_time = ini_f("StyleTime", c_style_time);
+    c_sbar_x = ini_f("StyleBarX", c_sbar_x); c_sbar_y = ini_f("StyleBarY", c_sbar_y);
+    c_sbar_w = ini_f("StyleBarWidth", c_sbar_w); c_sbar_h = ini_f("StyleBarHeight", c_sbar_h);
     c_plate_h = ini_f("PlateHeight", c_plate_h);
     c_text_y = ini_f("OfferTextY", c_text_y);
     c_name_x = ini_f("OfferNameX", c_name_x);

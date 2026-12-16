@@ -336,6 +336,7 @@ static void MSABI cmd_update_hook(u8 *cmd) {
     if (g_cmd_seen != cmd) { g_cmd_seen = cmd; g_state = S_MAIN; g_cur = E_ATTACK; g_link_was_open = 0; g_was_linked = 0; g_revert = 0; }   /* new room */
     *(float*)(cmd + 0x124) = head_y();      /* where new gauge windows (style changes) are put */
     trace_prompt(cmd, "pre ");
+    style_timer_tick(cmd);                  /* a style that ran out ends here, where the game ends one (232c10) */
     g_in_cmd = 1;
     g_swallow = swallow(cmd);
     o_cmd_update(cmd);
