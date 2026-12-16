@@ -1924,9 +1924,9 @@ static void t_style(void) {
           CHECK(test_style_timer_on() && *test_style_timer() == 1499.0f, "style timer: starts at 25 s with the style (%.0f ticks left)", *test_style_timer());
           for (int i = 0; i < 998; i++) style_timer_tick(cmd);
           *(u32*)(cmd + 0x60) = 0x4000; for (int i = 0; i < 300; i++) style_timer_tick(cmd);
-          CHECK(*test_style_timer() == 501.0f, "a finisher playing: paused (%.0f)", *test_style_timer());
+          CHECK(*test_style_timer() == 201.0f, "cmd+0x60 0x4000 (finisher / combo): no pause (%.0f)", *test_style_timer());
           *(u32*)(cmd + 0x60) = 0; *(float*)(cmd + 0x20) = 0; for (int i = 0; i < 50; i++) style_timer_tick(cmd);
-          CHECK(*test_style_timer() == 501.0f, "the game paused (frame time 0): paused (%.0f)", *test_style_timer());
+          CHECK(*test_style_timer() == 201.0f, "the game paused (frame time 0): paused (%.0f)", *test_style_timer());
           *(float*)(cmd + 0x20) = 1.0f;
           *(int*)(cmd + 0x1a8) = 2; *(u16*)(cmd + 0x188) = 0x157; style_timer_tick(cmd);
           CHECK(*test_style_timer() == 1499.0f, "a new style: the timer starts again (%.0f)", *test_style_timer());
