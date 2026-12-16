@@ -47,7 +47,7 @@ extern int g_debug;
 
 /* ---------------- settings ---------------- */
 static int   c_menu = 1;
-static float c_main_x = 4.5f, c_row_y[4] = { 198, 213, 228, 243 };   /* Attack, Magic, Item, Link */
+static float c_main_x = 4.5f, c_row_y[4] = { 199, 214, 229, 244 };   /* Attack, Magic, Item, Link */
 static float c_fill = 100;             /* plate under the cursor: strength of the colour gradient inside it, percent (0 = none) */
 static int   c_noshadow = 1;           /* no drop shadow under the gauge window */
 static float c_bump = 6;               /* the entry under the cursor sits this far to the right, as in KH2 */

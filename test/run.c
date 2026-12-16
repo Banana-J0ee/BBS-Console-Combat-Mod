@@ -3144,7 +3144,7 @@ static void t_sclist(void) {
     for (int r = 0; r < 4; r++) {
         CHECK(FN(int, 0x1a60e0, int)(e[r]) == 0 && FN(int, 0x1a6060, int)(e[r]) == 1, "row %d: the long plate (control %d), visible", r, FN(int, 0x1a60e0, int)(e[r]));
         FN(int, 0x1a6290, int, float*, float*)(e[r], &x, &y);
-        CHECK(y == 198 + r * 15, "row %d at y %.0f", r, y);
+        CHECK(y == 199 + r * 15, "row %d at y %.0f", r, y);
     }
     /* the body: our records on the seven objects, the game's key format */
     {   typedef struct { s32 maxf; s16 spr; u16 key; u8 keyn[11]; u8 kind, blend, flag, sciss, z; } Anim;
@@ -3841,12 +3841,12 @@ static void t_header(void) {
 static void t_listhdr(void) {
     extern float test_list_y(int e, int idx, int n); extern void test_hdr_frame(int kind, int battle, float x, float y); extern int *test_hdr(void);
     extern int test_hd_patch(u8 *pix, int w, int h); extern void test_set_hd_art(int on); extern int tex_hd_art_ready(void);
-    /* rows: the menu's are at 198 / 213 / 228 / 243 (Attack, Magic, Items, D-Link), 15 apart */
-    CHECK(test_list_y(1, 0, 1) == 213 && test_list_y(1, 0, 3) == 213 && test_list_y(1, 2, 3) == 243, "Magic, up to 3 rows: from the Magic row down (%.0f, %.0f..%.0f)", test_list_y(1, 0, 1), test_list_y(1, 0, 3), test_list_y(1, 2, 3));
-    CHECK(test_list_y(1, 0, 4) == 198 && test_list_y(1, 3, 4) == 243, "Magic, 4 rows: ends on the last row, starts one higher (%.0f..%.0f)", test_list_y(1, 0, 4), test_list_y(1, 3, 4));
-    CHECK(test_list_y(1, 0, 7) == 198 - 45 && test_list_y(1, 6, 7) == 243 && test_list_y(1, 3, 7) == 198, "Magic, 7 rows: grows above the menu (%.0f..%.0f)", test_list_y(1, 0, 7), test_list_y(1, 6, 7));
-    CHECK(test_list_y(2, 0, 1) == 228 && test_list_y(2, 1, 2) == 243 && test_list_y(2, 0, 3) == 213 && test_list_y(2, 2, 3) == 243, "Items: from the Items row; 3 rows start on the Magic row (%.0f, %.0f)", test_list_y(2, 0, 1), test_list_y(2, 0, 3));
-    CHECK(test_list_y(3, 0, 1) == 243 && test_list_y(3, 0, 3) == 213 && test_list_y(3, 2, 3) == 243, "D-Link: always ends on its own row, the last (%.0f, %.0f..)", test_list_y(3, 0, 1), test_list_y(3, 0, 3));
+    /* rows: the menu's are at 199 / 214 / 229 / 244 (Attack, Magic, Items, D-Link), 15 apart */
+    CHECK(test_list_y(1, 0, 1) == 214 && test_list_y(1, 0, 3) == 214 && test_list_y(1, 2, 3) == 244, "Magic, up to 3 rows: from the Magic row down (%.0f, %.0f..%.0f)", test_list_y(1, 0, 1), test_list_y(1, 0, 3), test_list_y(1, 2, 3));
+    CHECK(test_list_y(1, 0, 4) == 199 && test_list_y(1, 3, 4) == 244, "Magic, 4 rows: ends on the last row, starts one higher (%.0f..%.0f)", test_list_y(1, 0, 4), test_list_y(1, 3, 4));
+    CHECK(test_list_y(1, 0, 7) == 199 - 45 && test_list_y(1, 6, 7) == 244 && test_list_y(1, 3, 7) == 199, "Magic, 7 rows: grows above the menu (%.0f..%.0f)", test_list_y(1, 0, 7), test_list_y(1, 6, 7));
+    CHECK(test_list_y(2, 0, 1) == 229 && test_list_y(2, 1, 2) == 244 && test_list_y(2, 0, 3) == 214 && test_list_y(2, 2, 3) == 244, "Items: from the Items row; 3 rows start on the Magic row (%.0f, %.0f)", test_list_y(2, 0, 1), test_list_y(2, 0, 3));
+    CHECK(test_list_y(3, 0, 1) == 244 && test_list_y(3, 0, 3) == 214 && test_list_y(3, 2, 3) == 244, "D-Link: always ends on its own row, the last (%.0f, %.0f..)", test_list_y(3, 0, 1), test_list_y(3, 0, 3));
     /* the words in the command sheet: every language's sheet is recognised, nothing else is */
     static u8 g_emb_px[3];
     static const char *envs[3] = { "BBS_CMD_RAW", "BBS_CMD_RAW_JP", "BBS_CMD_RAW_FR" };
