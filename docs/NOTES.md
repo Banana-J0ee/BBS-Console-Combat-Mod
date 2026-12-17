@@ -1944,3 +1944,4 @@ the Attack row (198), placed from the user's screenshot. t_style.
 2026-12-16: the menu rows 1 down (AttackY 199, MagicY 214, ItemY 229, LinkY 244; asked for; also in the user's ini, backup bbskh2.ini.before_rows_down_20261216).
 2026-12-16: StyleBarX 19.5 (asked for: a little right).
 2026-12-17: StyleBarX 20 (right end in line with the menu rows), StyleBarY 197 (centred between the style window and the Attack row); asked for.
+2026-12-17: StyleBarX 17, StyleBarY 196.75 (asked for).
