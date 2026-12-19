@@ -87,9 +87,7 @@ local function msNow() if MSF == nil then return nil end local ok, t = pcall(MSF
 -- could never fill at a real combo's pace.
 RV.weight = {
   default   = 1.0,   -- normal combo hits, attack commands
-  magic     = 1.5,
-  magicCast = 4.0,   -- one cast adds at most this (KH2's heaviest magic)
-  magicWin  = 90,    -- 1.5 s: magic hits this close count as one cast
+  magic     = 1.0,
   finish    = 3.0,   -- combo finishers / finish commands
   shootlock = 0.3,   -- per shotlock hit
   launch    = 0.5,   -- extra for hits that launch / knock away
@@ -98,7 +96,7 @@ RV.grace    = 60     -- 1 s after the last hit before the gauge drains: a combo'
                      -- own gaps (0.3 .. 0.9 s) never drain it, as in KH2, where
                      -- hit-stun blocks the drain outright
 RV.drain    = 0.1    -- per frame once draining = KH2's 6 hit-units a second
-RV.vary     = 1.0    -- next limit = boss's limit +- up to this, re-rolled per revenge
+RV.vary     = 0      -- next limit = boss's limit +- up to this, re-rolled per revenge (2026-12-07: 0, always the set limit)
 RV.watchdog = 12     -- 0.2 s at the limit without a break-out before `counter` is forced from the update
 RV.iframes  = 45     -- armour after a forced break-out, so the answer cannot be stuffed (per boss: cfg.iframes;
                        -- 0 = none).  It lasts until the boss is back in an idle or a walk - then the end of its
@@ -351,9 +349,8 @@ local function truthy(r)
   return r ~= nil and r ~= false and r ~= 0
 end
 
--- KH2's weights, from its attack data.  Magic is capped per cast: hits
--- within magicWin frames of each other count as one cast of at most
--- magicCast, the way KH2 gives multi-hit spells small per-tick values.
+-- KH2's weights, from its attack data.  Magic: every hit adds RV.weight.magic, no cap per cast (the shared
+-- 1.5 s window let a string of spells add 4 at most, so magic alone never reached a limit).
 -- Command Styles (BBS_StyleHit, from the C side): each step of a style's combo adds its value (1; the first step of
 -- some styles less) once - its first hit on this boss, the rest of that step's hits 0 - and a style finisher its
 -- value once: the way KH2 gives a multi-hit move's repeating part no revenge.  Other hits as below.
@@ -382,15 +379,7 @@ local function plainValue(st, kind, cat)
   local w = RV.weight
   if cat == COMMAND_CATEGORY_FINISH then return w.finish end
   if cat == COMMAND_CATEGORY_SHOOTLOCK then return w.shootlock end
-  if cat == COMMAND_CATEGORY_MACIG then
-    if st.t - st.magT > w.magicWin then st.magSum = 0 end
-    st.magT = st.t
-    local v = w.magic
-    if st.magSum + v > w.magicCast then v = w.magicCast - st.magSum end
-    if v < 0 then v = 0 end
-    st.magSum = st.magSum + v
-    return v
-  end
+  if cat == COMMAND_CATEGORY_MACIG then return w.magic end   -- every magic hit, no cap per cast (2026-12-07)
   local v = w.default
   if kind == ATK_KIND_DMG_BLOW or kind == ATK_KIND_DMG_TOSS or kind == ATK_KIND_DMG_BEAT or kind == ATK_KIND_DMG_FLICK then
     v = v + w.launch
@@ -518,7 +507,7 @@ local function attach(ent, name, handle)
     return
   end
   st = { rv = 0, idle = 0, firing = false, fireT = 0, armor = 0, count = 0, fcount = 0,
-         t = 0, magT = -1e9, magSum = 0, hp = nil, sawHit = false, seen = -1e9, drop = -1e9,
+         t = 0, hp = nil, sawHit = false, seen = -1e9, drop = -1e9,
          limit = c.limit, name = name, cfg = c }
   st.pr = bossProfile(name)
   st.chain, st.cdUntil, st.hold, st.pauseOn, st.winOff, st.reroll = 0, {}, 0, false, false, 0

@@ -60,6 +60,7 @@ void test_all_list(const char *s) { all_list(s); }
 static int   c_rebalance = 1;          /* the strongest commands cost by their strength (see k_rebalance) */
 static float c_charge_seconds = 25.0f; /* MP charge: seconds to recharge from empty (KH2: 50) */
 static float c_haste_bonus = 0.10f;    /* ... divided by 1 + this for every Magic Haste ("MP Haste") installed */
+static float c_quickload = 0.5f;       /* ... and this added to that bonus while a D-Link with Quickload runs */
 static int   c_haste_rename = 1;       /* it is shown as MP Haste, with a description of what it does here */
 static char  c_haste_name[48], c_haste_help[256];
 static int   c_haste_name_set, c_haste_help_set;   /* given in the ini: used whatever the game's language */
@@ -235,6 +236,7 @@ static void load_ini(void) {
     c_rebalance = (int)ini_f("MP", "Rebalanced", (float)c_rebalance);
     c_charge_seconds = ini_f("MP", "ChargeSeconds", c_charge_seconds);
     c_haste_bonus = ini_f("MP", "MPHasteBonus", c_haste_bonus);
+    c_quickload = ini_f("MP", "QuickloadBonus", c_quickload);
     c_haste_rename = (int)ini_f("MP", "MPHasteRename", (float)c_haste_rename);
     c_haste_name_set = ini_s("MP", "MPHasteName", c_haste_name, sizeof c_haste_name);
     c_haste_help_set = ini_s("MP", "MPHasteHelp", c_haste_help, sizeof c_haste_help);
@@ -947,7 +949,7 @@ typedef struct { Grp *g; Part *p; } Pair;
 static int g_bar;               /* L2D sequence instance, 0 = none */
 static int g_bar_fail;
 
-static int bar_alive(void) { l2d_live(&g_bar); return g_bar > 0 && FN(int, 0x1a5f80, int)(g_bar) != 8; }
+static int bar_alive(void) { l2d_live(&g_bar); return g_bar > 0 && l2d_control(g_bar) != 8; }
 static void bar_destroy(void) {
     if (g_bar > 0) FN(void, 0x1a5690, int)(g_bar); g_bar = 0;
 }
@@ -1159,7 +1161,7 @@ static void bar_update(u8 *g) {
    left / top / w / hgt in screen units; the fill colour is a tint (AABBGGRR, 80 = as is, ff = doubled). */
 void hud_timer_bar(int *ph, float left, float top, float w, float hgt, float frac, u32 fill, int prio, int show) {
     l2d_live(ph);
-    int alive = *ph > 0 && FN(int, 0x1a5f80, int)(*ph) != 8;
+    int alive = *ph > 0 && l2d_control(*ph) != 8;
     if (frac < 0) { if (alive) FN(void, 0x1a5690, int)(*ph); *ph = 0; return; }
     if (!alive) { *ph = bar_instance(prio); if (*ph <= 0) { *ph = 0; return; } }
     int h = *ph;
@@ -1183,6 +1185,145 @@ void hud_timer_bar(int *ph, float left, float top, float w, float hgt, float fra
     FN(int, 0x1a7500, int, float, float)(h, left + 77.0f * se, top - 1.0f * se);   /* the sprite sits at (-77, +1) from the origin */
     FN(int, 0x1a59d0, int, int)(h, show);
 }
+
+/* A time in the game's own figures - the munny / play-time digits of the menus - as seconds and tenths (16"0), for
+   the Command Style prompt.  Those digits are in num_01.l2d, which the battle HUD keeps loaded ("num_01:0"):
+   sequence 0x32 has one object per digit, 0..9, each one quad of 15 x 10 units (30 x 20 texels); 0x38 is the tick of
+   the time layout's ' and " (4 x 5).  One instance of the time layout's plate sequence (0x39, "time_count": object 1
+   of 8 quads, objects 2..7 more) is the canvas: every object made private and emptied, object 1's quads rewritten:
+   tens and units of the seconds and the tenths (each a black copy one unit down-right, then the digit), and the two
+   ticks of ".  Spacing as the game's time layout: digits 13 apart, the ticks 14 and 17 after the units, the tenths
+   21 after them.  `right` / `cy` = right end and vertical middle of the figures on screen; `level` = brightness
+   (1 as is); tenths < 0 removes it.  A leading 0 of the seconds is left out. */
+#define DG_K 4                          /* sprite units per screen unit at scale 1 */
+static int g_dg_u[10][2];               /* digit -> texel corner (30 x 20) */
+static int g_dg_ok = -1;
+/* Sequence 0x39's object 1 (the canvas) has a colour key of its own, 80000000 (black): it multiplies every quad,
+   so the digits came out black.  It gets a record of its own (the file's, its one key on a table of its own)
+   whose colour is the game's front digits' (sequence 0x3b: fff0f0f0) - as root_scale does for a root.  The root
+   (object 0) has scale keys of 0.85; the size is divided by that so OfferTimeSize is what it says. */
+#define DG_TINT 0xfff0f0f0u
+static float g_dg_wx = 1, g_dg_hy = 1;  /* width / height factors on top of the size (OfferTimeWidth / Height) */
+static float g_dg_ts = 1;               /* the tenths' size against the seconds' (OfferTimeTenths): smaller, centred on the
+                                           seconds' middle, so the figures end sooner */
+static int g_dg_red = 0;                /* below this many tenths the figures turn red (OfferTimeRed; 0 = never) */
+void hud_timer_digits_red(int tenths) { g_dg_red = tenths < 0 ? 0 : tenths; }
+void hud_timer_digits_tenths(float ts) { g_dg_ts = ts < 0.3f ? 0.3f : ts > 1.5f ? 1.5f : ts; }
+void hud_timer_digits_shape(float wx, float hy) {
+    g_dg_wx = wx < 0.3f ? 0.3f : wx > 3 ? 3 : wx;
+    g_dg_hy = hy < 0.3f ? 0.3f : hy > 3 ? 3 : hy;
+}
+static RootAnim g_dg_rec;
+static RootKey g_dg_key;
+static u8 *dg_obj(int h, int i) {
+    u8 *sc = FN(u8*, 0x1a5e70, int)(h);
+    if (!sc || (s8)sc[0xb2] <= i || !*(u8***)(sc + 0xa8)) return NULL;
+    return **(u8***)(sc + 0xa8) + i * 0x50;                    /* the objects, 0x50 bytes each */
+}
+static void dg_tint(int h) {
+    u8 *o = dg_obj(h, 1);
+    RootAnim *cur = o ? *(RootAnim**)(o + 0x30) : NULL;
+    if (!cur || cur == &g_dg_rec) return;
+    int nk = 0;
+    for (int i = 0; i < 11; i++) nk += cur->keyn[i];
+    if (cur->kind != 1 || cur->keyn[10] != 1 || nk != 1) {       /* not the object this was written for */
+        static int said; if (!said++) LOG("offer time: the canvas object is not as expected (colour left)");
+        return;
+    }
+    RootKey *k = *(RootKey**)(o + 0x38);
+    g_dg_rec = *cur; g_dg_rec.key = 0;
+    if (k) g_dg_key = k[cur->key]; else memset(&g_dg_key, 0, sizeof g_dg_key);
+    g_dg_key.t = 0; { u32 c = DG_TINT; memcpy(&g_dg_key.v, &c, 4); }
+    *(RootKey**)(o + 0x38) = &g_dg_key;
+    FN(void, 0x1aa610, u8*, RootAnim*)(o, &g_dg_rec);
+}
+static float dg_root_scale(int h) {
+    u8 *o = dg_obj(h, 0);
+    RootAnim *r = o ? *(RootAnim**)(o + 0x30) : NULL;
+    RootKey *k = o ? *(RootKey**)(o + 0x38) : NULL;
+    if (!r || !k || r->keyn[8] < 1) return 1.0f;
+    int at = r->key;
+    for (int i = 0; i < 8; i++) at += r->keyn[i];
+    float v = k[at].v;
+    return v > 0.1f && v < 10.0f ? v : 1.0f;
+}
+static int dg_table(void) {
+    if (g_dg_ok >= 0) return g_dg_ok;
+    int sq = FN(int, 0x1a6390, const char*)("num_01:0");
+    s16 b[48]; memset(b, 0, sizeof b);
+    g_dg_ok = sq > 0 && FN(int, 0x1a6b40, int, u16, void*)(sq, 0x32, b) ? 1 : 0;
+    for (int d = 0; d < 10 && g_dg_ok; d++) {
+        g_dg_u[d][0] = b[d * 4]; g_dg_u[d][1] = b[d * 4 + 1];
+        if (b[d * 4 + 2] - b[d * 4] != 30 || b[d * 4 + 3] - b[d * 4 + 1] != 20) g_dg_ok = 0;
+    }
+    if (!g_dg_ok) {                                         /* try again later (the HUD's files may not be in yet) */
+        static int said; if (!said++) LOG("offer time: the digits of num_01 not found (not drawn)");
+        g_dg_ok = -1; return 0;
+    }
+    return 1;
+}
+void dg_forget(void) { g_dg_ok = -1; }
+void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, float level, int prio, int show) {
+    l2d_live(ph);
+    int alive = *ph > 0 && l2d_control(*ph) != 8;
+    if (tenths < 0 || !dg_table()) { if (alive) FN(void, 0x1a5690, int)(*ph); *ph = 0; return; }
+    if (!alive) {
+        G(u8, 0x8f88728) = 0; G(u8, 0x8f8872a) = 0;             /* created hidden, HUD group */
+        int h = FN(int, 0x1a51f0, const char*, u16, int, void*)("num_01:0", 0x39, 0, NULL);
+        if (h <= 0) { *ph = 0; return; }
+        FN(int, 0x1a74a0, int, s16, int)(h, (s16)prio, 0);
+        FN(int, 0x1a7360, int, float, int)(h, 0.0f, 0);          /* hold the animation */
+        for (int o = 1; o <= 7; o++) {
+            FN(int, 0x1a7a80, int, int)(h, o);
+            Pair *m = NULL; int n = FN(int, 0x1a61f0, int, int, Pair**)(h, o, &m);
+            for (int i = 0; i < n && m; i++) no_quad(&m[i]);
+        }
+        *ph = h;
+    }
+    int h = *ph;
+    Pair *q = NULL;
+    int n = FN(int, 0x1a61f0, int, int, Pair**)(h, 1, &q);
+    if (n < 8 || !q) { FN(int, 0x1a59d0, int, int)(h, 0); return; }
+    if (scale < 0.2f) scale = 0.2f;
+    const float K = DG_K * scale;
+    if (level < 0) level = 0; if (level > 1) level = 1;
+    /* the digits are grey (128) in the texture; the object's colour key (dg_tint: the game's fff0f0f0) makes them the
+       game's off-white, the vertex colour stays neutral (80) and only dims them */
+    u32 v = (u32)(0x80 * level + 0.5f), fc = 0x80000000u | v * 0x010101u, sc = 0x80000000u;
+    if (tenths < g_dg_red) fc = 0x80000000u | (v * 0x18 / 0x80) * 0x010100u | v;   /* ABGR: red kept, green / blue low */
+    int sec = tenths / 10, t = tenths % 10;
+    if (sec > 99) sec = 99;
+    /* native units, from the tens digit's left edge: tens 0, units 13, ticks 27 / 30, tenths 34; 49 wide, 10 high */
+    /* X: widths and places across, times the width factor; Y: heights, times the height factor; the black copy
+       stays one unit down-right */
+    #define R(x) ((int)((x) * K + ((x) < 0 ? -0.5f : 0.5f)))
+    #define X(x) R((x) * g_dg_wx)
+    #define Y(y) R((y) * g_dg_hy)
+    int k = 0;
+    struct { float x; int d; } g[3] = { { 0, sec >= 10 ? sec / 10 : -1 }, { 13, sec % 10 }, { 34, t } };
+    for (int i = 0; i < 3; i++) {
+        if (g[i].d < 0) { no_quad(&q[k++]); no_quad(&q[k++]); continue; }
+        int u = g_dg_u[g[i].d][0], w = g_dg_u[g[i].d][1];
+        /* the black copy first, then the digit: the first quad of a sprite is drawn under (as the game's own
+           two-quad digits, sequence 0xa) */
+        float f = i == 2 ? g_dg_ts : 1;                                 /* the tenths: their own size, middle kept */
+        int top = Y(5 - 5 * f), bot = Y(5 + 5 * f);
+        set_quad(&q[k++], X(g[i].x) + R(1), top + R(1), X(g[i].x + 15 * f) + R(1), bot + R(1), u, w, u + 30, w + 20, sc, sc);
+        set_quad(&q[k++], X(g[i].x), top, X(g[i].x + 15 * f), bot, u, w, u + 30, w + 20, fc, fc);
+    }
+    set_quad(&q[k++], X(27), 0, X(31), Y(5), 130, 58, 138, 68, fc, fc);
+    set_quad(&q[k++], X(30), 0, X(34), Y(5), 130, 58, 138, 68, fc, fc);
+    for (; k < n; k++) no_quad(&q[k]);
+    #undef R
+    #undef X
+    #undef Y
+    dg_tint(h);
+    FN(int, 0x1a75d0, int, float)(h, 1.0f / (DG_K * dg_root_scale(h)));    /* the root's own 0.85 taken out */
+    /* the sequence's sprite sits at its origin; figures 49 x 10 units at scale 1 */
+    FN(int, 0x1a7500, int, float, float)(h, right - (34.0f + 15.0f * g_dg_ts) * scale * g_dg_wx, cy - 5.0f * scale * g_dg_hy);
+    FN(int, 0x1a59d0, int, int)(h, show);
+}
+int hud_digits_quads(int h, void *out) { return FN(int, 0x1a61f0, int, int, void*)(h, 1, out); }
 
 /* The context prompt (cmd+0x60 bit 0x40000, plate at cmd+0x298) is the save point's: command 0x12e "Save". */
 static int at_save_point(u8 *cmd) {
@@ -1264,9 +1405,26 @@ static u32 MSABI damage_hook(u8 *atk, u8 *hit) {
 }
 #define MSG_NAMES 0xfa0000u
 #define MSG_ABILITY_HELP 0x32003du
+/* Quickload (0x1a6), a D-Link ability.  The D-Link's abilities are not counted in the player's slots (221900) but
+   kept as bits [150f9eec0], bit = the ability's slot (command table +7): filled from the chosen D-Link's learned
+   abilities when a link starts (2392d0, 2382b7) and refilled from another record (player +0x354, 286xxx) - so
+   the bit may outlive the link.  The game's only reader is the reload factor (235140: x0.67).  Here it speeds
+   the MP charge, only while the link runs (cmd +0x64 bit 0x80): it ends with the link, mid charge or not. */
+#define AB_QUICKLOAD 0x1a6
+static int g_ql_was = -1;
+static int quickload_on(void) {
+    u8 *cmd = CMD;
+    int slot = G(u8, 0x815900 + AB_QUICKLOAD * 0x18 + 7);
+    int bit = slot < 32 && (G(u32, 0x10f9f5c0) >> slot & 1);
+    int on = cmd && (*(u32*)(cmd + 0x64) & 0x80) && bit;
+    if (g_debug && on != g_ql_was) LOG("mp: Quickload %s (ability bit %d, linked %d)", on ? "on" : "off", bit, cmd ? (*(u32*)(cmd + 0x64) & 0x80) != 0 : -1);
+    g_ql_was = on;
+    return on;
+}
 static float charge_speed(u8 *pl) {
     float s = 1.0f;
     if (pl) s += c_haste_bonus * (float)FN(u8, HAS_ABILITY, u8*, u16)(pl, AB_MAGIC_HASTE);
+    if (c_quickload > 0 && quickload_on()) s += c_quickload;
     return s < 0.05f ? 0.05f : s;
 }
 static char *ctd_text(u8 *self, u32 id) {
@@ -1288,17 +1446,21 @@ static int can_write(const char *p, size_t n) {
 }
 static void haste_texts(u8 *self) {
     /* the game's English texts, and what they become */
-    const struct { u32 id; const char *name, *help; int on, name_set, help_set; const char *new_name, *new_help; } ab[3] = {
+    const struct { u32 id; const char *name, *help; int on, name_set, help_set; const char *new_name, *new_help; } ab[4] = {
         { AB_MAGIC_HASTE,  "Magic Haste",  "Shortens the reload time for all magic commands",
           c_haste_rename && c_haste_bonus > 0, c_haste_name_set, c_haste_help_set, c_haste_name, c_haste_help },
         { AB_ATTACK_HASTE, "Attack Haste", "Shortens the reload time for all attack commands",
           c_rage_rename && c_rage > 0, c_rage_name_set, c_rage_help_set, c_rage_name, c_rage_help },
         { AB_RELOAD_BOOST, "Reload Boost", "Shortens the reload time for all commands installed",
-          c_berserk_rename && c_berserk_pct > 0, c_berserk_name_set, c_berserk_help_set, c_berserk_name, c_berserk_help } };
+          c_berserk_rename && c_berserk_pct > 0, c_berserk_name_set, c_berserk_help_set, c_berserk_name, c_berserk_help },
+        /* the D-Link ability Quickload speeds the SP charge here as MP Haste does: named the same (name only - the game
+           has no description for D-Link abilities) */
+        { AB_QUICKLOAD,    "Quickload",    NULL,
+          c_haste_rename && c_quickload > 0, 0, 0, c_haste_name, NULL } };
     u32 first = *(u32*)(self + 0xb0);
     if (first != MSG_NAMES && first != DESC_MSG) return;
-    for (int i = 0; i < 3; i++) {
-        if (!ab[i].on) continue;
+    for (int i = 0; i < 4; i++) {
+        if (!ab[i].on || (first != MSG_NAMES && !ab[i].help)) continue;
         if (first == MSG_NAMES) {
             char *t = ctd_text(self, MSG_NAMES + ab[i].id);
             if (!t || !(ab[i].name_set || !strcmp(t, ab[i].name))) continue;
@@ -1399,6 +1561,7 @@ static void MSABI gauge_update_hook(u8 *g) {
 }
 static void *(MSABI *o_gauge_dtor)(u8 *g, u32 flags);
 static void *MSABI gauge_dtor_hook(u8 *g, u32 flags) {
+    if (g_debug) { char own[256]; mod_own_handles(own, sizeof own); LOG("HUD: player gauge %p destroyed (scene change / title); the mod's handles:%s", (void*)g, own[0] ? own : " none"); veh_first(); }
     bar_destroy();
     menu_shutdown();            /* nothing of the mod's HUD may outlive the gauge: its files can be unloaded next */
     return o_gauge_dtor(g, flags);
@@ -1558,6 +1721,7 @@ int *test_bar(void) { return &g_bar; }
 void test_tick(u8 *g) { tick(g); }
 float *test_charge_seconds(void) { return &c_charge_seconds; }
 float *test_haste_bonus(void) { return &c_haste_bonus; }
+float *test_quickload(void) { return &c_quickload; }
 const char *test_haste_help(int atk) { return atk ? c_rage_help : c_haste_help; }
 float *test_rage(void) { return &c_rage; }
 const char *test_berserk_help(void) { return c_berserk_help; }

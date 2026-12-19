@@ -31,7 +31,7 @@ extern int g_debug;
 #define L2D_Destroy(h)                    FN(void, 0x1a5690, int)(h)
 #define L2D_Show(h, on)                   FN(int, 0x1a59d0, int, int)(h, on)
 #define L2D_IsVisible(h)                  FN(int, 0x1a5f00, int)(h)
-#define L2D_GetControl(h)                 FN(int, 0x1a5f80, int)(h)          /* 8 = dead handle */
+#define L2D_GetControl(h)                 l2d_control(h)                     /* 8 = dead handle (guard.c: safe with the 2D system gone) */
 #define L2D_SetControl(h, c)              FN(int, 0x1a73c0, int, int)(h, c)
 #define L2D_SetPos(h, x, y)               FN(int, 0x1a7500, int, float, float)(h, x, y)
 #define L2D_SetPriority(h, p)             FN(int, 0x1a74a0, int, s16, int)(h, p, 0)
@@ -47,7 +47,7 @@ extern int g_debug;
 
 /* ---------------- settings ---------------- */
 static int   c_menu = 1;
-static float c_main_x = 4.5f, c_row_y[4] = { 198, 213, 228, 243 };   /* Attack, Magic, Item, Link */
+static float c_main_x = 4.5f, c_row_y[4] = { 199, 214, 229, 244 };   /* Attack, Magic, Item, Link */
 static float c_fill = 100;             /* plate under the cursor: strength of the colour gradient inside it, percent (0 = none) */
 static int   c_noshadow = 1;           /* no drop shadow under the gauge window */
 static float c_bump = 6;               /* the entry under the cursor sits this far to the right, as in KH2 */
@@ -64,20 +64,25 @@ static int   c_list_col = 1;           /* each list has its own colour, the same
 static u32   c_col_plate[3] = { 0x005ff0, 0x00c832, 0x0096fa };    /* Magic, Items, D-Link: the header's plate and the rows' frames ... */
 static u32   c_col_title[3] = { 0x00ffff, 0xc8ff64, 0xffffff };    /* ... and the letters on the header.  RRGGBB, 80 = the texture's own grey */
 static int   c_link_solid = 1;         /* D-Link rows not under the cursor opaque, as the other lists' rows (the game draws them at alpha a0) */
+static int   c_plates_solid = 1;       /* the menu's entries and the Magic / Items rows: their coloured frame opaque (the game draws it at alpha a0) */
 static int   c_link_bright = 1;        /* D-Link rows not under the cursor in full colour, as the other lists' rows (the game draws them dark) */
-static float c_head_dy = -4.5f;        /* the "COMMANDS" gauge window: moved by this from the game's place (table row 1) */
+static float c_head_dy = -5.5f;        /* the "COMMANDS" gauge window: moved by this from the game's place (table row 1) */
 static float head_y(void) { return (float)G(s16, 0x819308 + 4) + c_head_dy; }
-static float c_prompt_x = 2, c_prompt_y = 160;     /* context prompt (Save, Talk, Open ...): above the window, as KH2's reaction command */
+static float c_prompt_x = 2, c_prompt_y = 159;     /* context prompt (Save, Talk, Open ...): above the window, as KH2's reaction command */
 static float c_prompt_raise = 8;       /* ... and this much higher while a Command Style or a D-Link is active: their windows are taller */
 static float prompt_y(u8 *cmd) {
     int tall = *(int*)(cmd + 0x1a8) > 0 || (*(u32*)(cmd + 0x64) & 0x80);      /* style level 1 / 2, or linked */
     return c_prompt_y - (tall ? c_prompt_raise : 0.0f);
 }
-/* A Command Style / finisher offer sits right above the window (3 higher than a context prompt alone would: its
-   timer bar hangs under it).  A context prompt that is up at the same time goes above the offer. */
-static float c_prompt_stack = 16;      /* height of an offer's plate: how far above the offer the prompt sits */
-static float offer_y(u8 *cmd) { return prompt_y(cmd) - 3.0f; }
-static float context_y(u8 *cmd) { return style_prompt_shown() ? offer_y(cmd) - c_prompt_stack : prompt_y(cmd); }
+/* The plates are PlateHeight tall (l2d_height: they shrink towards their top), so the lower one - an offer, or a
+   context prompt alone - goes down by the height taken off (body 19 units at the node's 0.88): its bottom edge where
+   a full-height prompt's was, right above the window.  A context prompt up with an offer sits on it, the stacking
+   distance shrunk the same (the plates touched before and still do).  The offer's old 3 units (room for its timer
+   bar, gone) are dropped. */
+static float c_prompt_stack = 16;      /* at full height: how far above the offer the prompt sits */
+static float plate_drop(void) { return (1.0f - plate_height()) * 19 * 0.88f; }
+static float offer_y(u8 *cmd) { return prompt_y(cmd) + plate_drop(); }
+static float context_y(u8 *cmd) { return style_prompt_shown() ? offer_y(cmd) - c_prompt_stack * plate_height() : prompt_y(cmd) + plate_drop(); }
 static char  c_text[3][24] = { "Skills", "Items", "D-Link" };     /* "D-Link" is the game's own word for it */
 /* shortcut list (hold L1): the game's large "under the cursor" plate, which has room for a button's picture on its
    left, in grey.  Positions are in the plate's own units (it is drawn at 0.88) */
@@ -92,6 +97,9 @@ static float c_link_icon_x = 97, c_link_icon_y = 2; /* ... moved to where the ot
 static int   c_skill_icon = 1;                      /* the Skills entry shows the gold emblem of the game's menu sheet (0 = the magic hat) */
 static float c_link_name_x = 2;          /* D-Link rows: their name this much further right (2 = where Magic / Items rows have theirs) */
 static u32   c_sc_dim = 0x404040;                   /* name of a command that cannot be used now */
+static int   c_sc_prompt = 1;                       /* while the list is shown the prompts (context prompts, the style / finisher offer),
+                                                       which no face button answers then, are darkened and their name grey */
+static float c_sc_prompt_dim = 50;                  /* ... the plate to this much of its brightness, percent; the name ShortcutDimText */
 static int   c_hd = 1;                              /* the "COMMANDS" window is grey as well while the list is shown */
 static u32   c_hd_plate = 0x707070, c_hd_text = 0xffffff;   /* ... its label plate and the letters on it (its frame: c_sc_col) */
 static float c_link_time = 0;          /* time the D-Link list takes to move its cursor, in 1/30 s (the game: 10); 0 = at once, as the other lists */
@@ -131,6 +139,7 @@ static void load_ini(void) {
         snprintf(b, sizeof b, "%06x", c_col_title[i]); ini_s(kt[i], b, sizeof b); c_col_title[i] = (u32)strtoul(b, NULL, 16) & 0xffffff; } }
     c_link_bright = (int)ini_f("DLinkRowsBright", (float)c_link_bright);
     c_link_solid = (int)ini_f("DLinkRowsSolid", (float)c_link_solid);
+    c_plates_solid = (int)ini_f("PlatesSolid", (float)c_plates_solid);
     c_head_dy = ini_f("HeaderShift", c_head_dy);
     c_noshadow = (int)ini_f("HeaderShadow", 0) == 0;
     c_prompt_x = ini_f("PromptX", c_prompt_x); c_prompt_y = ini_f("PromptY", c_prompt_y);
@@ -152,6 +161,9 @@ static void load_ini(void) {
       snprintf(b, sizeof b, "%06x", c_sc_col2); ini_s("ShortcutColor2", b, sizeof b); c_sc_col2 = (u32)strtoul(b, NULL, 16) & 0xffffff;
       snprintf(b, sizeof b, "%06x", c_sc_fill); ini_s("ShortcutFill", b, sizeof b); c_sc_fill = (u32)strtoul(b, NULL, 16) & 0xffffff;
       snprintf(b, sizeof b, "%06x", c_sc_dim); ini_s("ShortcutDimText", b, sizeof b); c_sc_dim = (u32)strtoul(b, NULL, 16) & 0xffffff; }
+    c_sc_prompt = (int)ini_f("ShortcutDimsPrompts", (float)c_sc_prompt);
+    c_sc_prompt_dim = ini_f("ShortcutPromptDim", c_sc_prompt_dim);
+    if (c_sc_prompt_dim < 1) c_sc_prompt_dim = 1; if (c_sc_prompt_dim > 100) c_sc_prompt_dim = 100;
     c_hd = (int)ini_f("ShortcutHeader", (float)c_hd);
     { char b[32];
       snprintf(b, sizeof b, "%06x", c_hd_plate); ini_s("ShortcutHeaderPlate", b, sizeof b); c_hd_plate = (u32)strtoul(b, NULL, 16) & 0xffffff;
@@ -172,6 +184,8 @@ static int g_attack_id = -1;            /* command whose name the Attack entry s
 static int g_entry_battle = -1;
 static int g_link_req;                  /* the Link entry was confirmed: answer the game's "open D-Link list" pad test */
 static int g_link_was_open;
+static int g_was_linked;                /* a D-Link was active the frame before */
+static int g_revert;                    /* frames left since a Revert press (the list's "end the link"): see link_cursor */
 static int g_link_close;                /* the jump button was pressed with the D-Link list open: close it */
 static int g_in_cmd, g_swallow;         /* inside the command object's update / keep the confirm button from the game */
 static u8 *g_cmd_seen;
@@ -213,6 +227,25 @@ static int react_prompt(u8 *cmd) {
     return !(k && CMD_CAT(k[0]) == 6);
 }
 int menu_react_prompt(u8 *cmd) { return c_menu && cmd && react_prompt(cmd); }
+/* While the shortcut list is shown the face buttons are its own, so no prompt can be answered: the prompts' plates
+   are darkened (the layout's colour, ShortcutPromptDim) and their name (node 0) grey.  The layout colour multiplies the
+   name too, so the name's colour is raised by as much: it ends at ShortcutDimText.  Returns 1 while that applies;
+   `lay` / `txt` are the colours to set (0..255 per channel; the name raw, 80 = 1.0, AABBGGRR), else the plain ones. */
+int menu_prompt_dim(u32 *lay, u32 *txt, float *lvl) {
+    *lay = 0xffffffffu; *txt = 0xff808080u; if (lvl) *lvl = 1.0f;
+    if (!c_menu || !c_sc_prompt || !sc_held()) return 0;
+    float l = c_sc_prompt_dim / 100.0f;
+    u32 v = (u32)(l * 255.0f + 0.5f);
+    *lay = 0xff000000u | v * 0x010101u;
+    u32 t = 0xff000000u;
+    for (int sh = 0; sh < 24; sh += 8) {
+        float c = (float)(c_sc_dim >> sh & 0xff) / l;
+        u32 b = c > 255.0f ? 255u : (u32)(c + 0.5f);
+        t |= b << (16 - sh);                            /* RRGGBB -> AABBGGRR */
+    }
+    *txt = t; if (lvl) *lvl = l;
+    return 1;
+}
 /* the confirm button belongs to the menu (not to the game's own tests inside the command update): off Attack, unless
    a prompt that is answered with that button is up */
 static int swallow(u8 *cmd) {
@@ -278,12 +311,32 @@ static void trace_prompt(u8 *cmd, const char *when) {
     if (strcmp(b, last) || btn) { LOG("trace %s: %s%s%s%s%s", when, b, btn & 0x1000 ? " [triangle]" : "", btn & 0x2000 ? " [circle]" : "", btn & 0x4000 ? " [cross]" : "", btn & 0x8000 ? " [square]" : ""); strcpy(last, b); }
 }
 static void uncover_attack(u8 *cmd);
+/* The main menu's cursor when a D-Link starts or ends.  Started (the list closed and the link is on): to Attack.
+   Ended by Revert - the D-Link list's "end the link", confirmed while linked (2332fe, link_end_pad) - to Attack as
+   well.  Ended on its own (the gauge ran out, a link finisher, a forced end): left where it was.  The Revert press
+   is noted for REVERT_FRAMES; the link ends once the game has played the revert, and a press the game refused
+   (another command waiting, the player busy) is forgotten after that. */
+#define REVERT_FRAMES 300
+static void link_cursor(u8 *cmd, int open) {
+    int linked = link_active(cmd);
+    if (g_link_was_open && !open && linked) g_cur = E_ATTACK;     /* a link was chosen */
+    if (g_was_linked && !linked) {
+        if (g_revert) {
+            if (g_debug) LOG("menu: D-Link reverted (%d frames after the press): the cursor to Attack", REVERT_FRAMES - g_revert);
+            g_cur = E_ATTACK;
+        } else if (g_debug) LOG("menu: D-Link over on its own: the cursor stays (%d)", g_cur);
+        g_revert = 0;
+    } else if (g_revert > 0 && --g_revert == 0 && g_debug) LOG("menu: a Revert press that did not end the link: forgotten");
+    g_link_was_open = open;
+    g_was_linked = linked;
+}
 static void (MSABI *o_cmd_update)(u8 *cmd);
 static void MSABI cmd_update_hook(u8 *cmd) {
     fix_table();
-    if (g_cmd_seen != cmd) { g_cmd_seen = cmd; g_state = S_MAIN; g_cur = E_ATTACK; g_link_was_open = 0; }   /* new room */
+    if (g_cmd_seen != cmd) { g_cmd_seen = cmd; g_state = S_MAIN; g_cur = E_ATTACK; g_link_was_open = 0; g_was_linked = 0; g_revert = 0; }   /* new room */
     *(float*)(cmd + 0x124) = head_y();      /* where new gauge windows (style changes) are put */
     trace_prompt(cmd, "pre ");
+    style_timer_tick(cmd);                  /* a style that ran out ends here, where the game ends one (232c10) */
     g_in_cmd = 1;
     g_swallow = swallow(cmd);
     o_cmd_update(cmd);
@@ -293,14 +346,18 @@ static void MSABI cmd_update_hook(u8 *cmd) {
     if (c_menu) hide_old_parts(cmd);
     int open = link_open(cmd);
     if (!open) g_link_close = 0;
-    if (g_link_was_open && !open && link_active(cmd)) g_cur = E_ATTACK;     /* a link was chosen */
-    g_link_was_open = open;
+    link_cursor(cmd, open);
 }
 /* 238902: the pad test "open the D-Link list" (d-pad right in the game) */
 static int MSABI link_open_pad(u8 *pad) { (void)pad; int r = g_link_req; g_link_req = 0; return r; }
 /* 2333f1 and 2332fe: the pad tests "confirm the D-Link entry" and, while linked, "end the link" (Revert)
    (triangle in the game) -> the confirm button */
 static int MSABI link_confirm_pad(u8 *pad) { return o_confirm(pad); }
+static int MSABI link_end_pad(u8 *pad) {                     /* 2332fe: while linked, Revert */
+    int r = o_confirm(pad);
+    if (r) { g_revert = REVERT_FRAMES; if (g_debug) LOG("menu: Revert pressed"); }
+    return r;
+}
 /* 236c92: the pad test for the extra presses of multi-press commands (Ars Arcanum, Sonic Blade ...: triangle in the
    game).  The command was cast with the confirm button here, so that button continues it too. */
 static int MSABI followup_pad(u8 *pad) { return FN(int, 0x272940, u8*)(pad) || o_confirm(pad); }
@@ -520,23 +577,24 @@ static Key  g_sc_keys[0x10000];
    by the next pass, which runs after the plate's own update and before anything is drawn.
    Twins are made once per record and colour and kept; their keys sit above any key index of the file (bc01_00
    has 3749 keys), so a game record read through our table by mistake finds zeros. */
-typedef struct { s16 spr; u32 from, to; } Tint;         /* objects showing this sprite: colour keys equal to `from` (ANY: all of them) become `to`
-                                                           (RGB; a non-zero top byte of `to` sets the keys' alpha too, else the game's alpha stays) */
+typedef struct { s16 spr; u32 from, to; int alpha_only; } Tint;   /* objects showing this sprite: colour keys equal to `from` (ANY: all of
+                                                           them) become `to` (RGB; a non-zero top byte of `to` sets the keys' alpha too, else the
+                                                           game's alpha stays); alpha_only: the keys keep their colour, only the alpha is set */
 #define ANY 0xffffffffu
 #define TW_SLOTS 256
 #define TW_KEYS  32
 #define TW_KEY0  0x4000                 /* a record's key index is a signed 16-bit number to the game [1401a8871]: all of ours stay below 0x8000 */
 static Anim g_tw_anim[TW_SLOTS];
-static struct { Anim *src; u32 from, to; } g_tw_id[TW_SLOTS];
+static struct { Anim *src; u32 from, to; int ao; } g_tw_id[TW_SLOTS];
 static int g_tw_n;
 static Anim *twin_for(Anim *src, Key *gk, const Tint *r) {
-    for (int i = 0; i < g_tw_n; i++) if (g_tw_id[i].src == src && g_tw_id[i].to == r->to && g_tw_id[i].from == r->from) return &g_tw_anim[i];
+    for (int i = 0; i < g_tw_n; i++) if (g_tw_id[i].src == src && g_tw_id[i].to == r->to && g_tw_id[i].from == r->from && g_tw_id[i].ao == r->alpha_only) return &g_tw_anim[i];
     int nk = 0, nc = src->keyn[K_COLOR], hit = 0;
     for (int k = 0; k < 11; k++) nk += src->keyn[k];
     if (!nc || nk > TW_KEYS) return NULL;
     for (int k = nk - nc; k < nk; k++) {
         const u8 *c = gk[src->key + k].v.c; u32 rgb = (u32)c[0] << 16 | (u32)c[1] << 8 | c[2];
-        if ((r->from == ANY || rgb == r->from) && (rgb != (r->to & 0xffffff) || (r->to >> 24 && c[3] != r->to >> 24))) hit = 1;
+        if ((r->from == ANY || rgb == r->from) && ((!r->alpha_only && rgb != (r->to & 0xffffff)) || (r->to >> 24 && c[3] != r->to >> 24))) hit = 1;
     }
     if (!hit) return NULL;                              /* the game's record already has that colour */
     if (g_tw_n >= TW_SLOTS) g_tw_n = 0;                 /* full (the file was loaded anew many times): start over; every pass sets what it wants again */
@@ -546,11 +604,11 @@ static Anim *twin_for(Anim *src, Key *gk, const Tint *r) {
     for (int k = nk - nc; k < nk; k++) {
         u8 *c = dst[k].v.c; u32 rgb = (u32)c[0] << 16 | (u32)c[1] << 8 | c[2];
         if (r->from != ANY && rgb != r->from) continue;
-        c[0] = (u8)(r->to >> 16); c[1] = (u8)(r->to >> 8); c[2] = (u8)r->to;          /* alpha stays the game's ... */
+        if (!r->alpha_only) { c[0] = (u8)(r->to >> 16); c[1] = (u8)(r->to >> 8); c[2] = (u8)r->to; }   /* alpha stays the game's ... */
         if (r->to >> 24) c[3] = (u8)(r->to >> 24);                                   /* ... unless the rule sets one */
     }
     g_tw_anim[slot] = *src; g_tw_anim[slot].key = (u16)(TW_KEY0 + slot * TW_KEYS);
-    g_tw_id[slot].src = src; g_tw_id[slot].from = r->from; g_tw_id[slot].to = r->to;
+    g_tw_id[slot].src = src; g_tw_id[slot].from = r->from; g_tw_id[slot].to = r->to; g_tw_id[slot].ao = r->alpha_only;
     return &g_tw_anim[slot];
 }
 static u8 *node_ctl(int h, u16 node) {                  /* the CD2SeqCtrl of a node of a layout instance */
@@ -643,7 +701,8 @@ static void row_colours(int h, int kind, int mode) {
     if (!nd || (s8)nd[0xb2] != 7) return;               /* not the field body's seven objects */
     u32 c = c_col_plate[kind];
     /* body, cursor body, reload glow; and under the cursor the black inside (it only exists in the ready control) */
-    Tint r[4] = { { 0, ANY, c }, { 17, ANY, c }, { 2, 0x00c0ff, glow_of(c) }, { 2, 0x000000, c } };
+    u32 a = c_plates_solid ? 0xff000000u : 0;          /* the frame drawn solid (PlatesSolid), as the D-Link rows */
+    Tint r[4] = { { 0, ANY, c | a, 0 }, { 17, ANY, c | a, 0 }, { 2, 0x00c0ff, glow_of(c), 0 }, { 2, 0x000000, c, 0 } };
     int fill = mode == 2 && c_fill > 0;
     tint_node(h, 0x5d, r, fill ? 4 : 3);
     row_fill(h, fill);
@@ -789,7 +848,7 @@ static void MSABI plate_update_hook(u8 *P) {
            rows of the other lists.  That key's alpha is a0, and sprite 63 is the whole plate - frame and its black
            inside in one piece of art - so the inside showed the game through it.  The Magic / Items rows lay an
            opaque black sprite (2) over their a0 body; here the key's alpha goes to ff instead (DLinkRowsSolid). */
-        { Tint row[1] = { { 63, 0x3c3c3c, (c_link_bright ? 0x808080u : 0x3c3c3cu) | (c_link_solid ? 0xff000000u : 0) } };
+        { Tint row[1] = { { 63, 0x3c3c3c, (c_link_bright ? 0x808080u : 0x3c3c3cu) | (c_link_solid ? 0xff000000u : 0), 0 } };
           tint_node(h, 1, row, c_list_col && (c_link_bright || c_link_solid) ? 1 : 0); }
         L2D_SetPos(h, c_list_x + (selected ? c_bump : 0), list_y(E_LINK, idx, n));
         L2D_SetPriority(h, selected ? 13 : 12);         /* over the menu's entries and the gauge window, as the other lists */
@@ -798,12 +857,18 @@ static void MSABI plate_update_hook(u8 *P) {
     } else if (type == 5) {
         /* the game stacks the prompt on the Attack row, one step further right per style level (table rows 4.. =
            x 65, 130, 195); here it always sits at the same place above the gauge window */
+        l2d_height(h, plate_height());                  /* as short as the offer's plate (resize first, then the place) */
         L2D_SetPos(h, c_prompt_x, context_y(cmd));
+        prompt_fit(h);                                  /* its name and button picture placed like the offer's */
         /* under an open Magic / Items / D-Link list (rows 12 / 13): the game's own priority for it put it over the
            Magic and Items rows (made earlier than the prompt; the D-Link rows are made when that list opens) */
         if (link_open(cmd) || g_state == S_MAGIC || g_state == S_ITEM) L2D_SetPriority(h, 11);
         /* its button picture (text of node 0x5a; the layout's is f564, the confirm button): the one that answers it */
         if (c_react) { u16 *k = *(u16**)(P + 0x58); L2D_SetNodeText(h, 0x5a, k && CMD_CAT(k[0]) == 6 ? "\xf5\x64" : "\xf5\x67"); }
+        /* the shortcut list up: no face button answers it - darkened, its name grey; put back once on the way out */
+        { static int dimmed_h; u32 lc, tc;
+          int dim = menu_prompt_dim(&lc, &tc, NULL);
+          if (dim || dimmed_h == h) { L2D_SetColor(h, lc); L2D_SetNodeColor(h, 0, tc); dimmed_h = dim ? h : 0; } }
     } else if (type == 1 || type == 3 || type == 4) {
         /* the red Attack plate and what the game stacks beside it (style attack plates, the finisher plate): kept
            alive but not drawn; the menu's own Attack entry carries the current attack's name, and style.c offers
@@ -859,7 +924,7 @@ static void hdr_frame(int kind, int battle, float x, float y) {        /* kind: 
         q[1].g->x1 = (s16)(76 + wide); q[2].g->x0 = (s16)(76 + wide); q[2].g->x1 = (s16)(q[2].g->x1 + wide);
     }
     if (c_list_col) {
-        Tint r[2] = { { 34, ANY, c_col_plate[kind] }, { 35, ANY, c_col_title[kind] } };     /* the plate, the letters */
+        Tint r[2] = { { 34, ANY, c_col_plate[kind], 0 }, { 35, ANY, c_col_title[kind], 0 } };     /* the plate, the letters */
         tint_node(h, 0x47, r, 2);
     }
     L2D_SetPos(h, x, y);
@@ -1226,7 +1291,19 @@ void menu_frame(u8 *gauge) {
             set_control(h, 4);
             L2D_SetNodeFrame(h, 0x5d, 0.0f);                    /* plain "unavailable" look; the MP bar shows the recharge */
         } else ready_look(h, selected, 0);
-        cursor_body(h, 0x5d, !selected ? 0 : !usable ? 1 : 2);
+        cursor_body(h, 0x5d, selected ? 2 : 0);              /* the glow under the cursor, usable or not (the red name tells) */
+        /* the entry's coloured frame: the game's colour (blue in the field, yellow in battle) at full alpha instead of a0 */
+        /* Out of battle (the blue field body) the black inside is a sprite of its own (2, object 6) laid over the
+           frame, so cursor_body()'s gradient never showed there: for the entry under the cursor that sprite becomes
+           the gradient, as the Magic / Items rows under theirs (row_fill), its black the field's blue. */
+        /* usable or not: an unusable entry (control 4) has that sprite's key the reload glow's 00c0ff, not black -
+           both become the field blue, so the glow is the same */
+        int glow = !battle && selected && c_fill > 0;
+        if (!battle) row_fill(h, glow);
+        Tint tr[4]; int nt = 0;
+        if (c_plates_solid) { tr[nt++] = (Tint){ 0, ANY, 0xff000000u, 1 }; tr[nt++] = (Tint){ 17, ANY, 0xff000000u, 1 }; }
+        if (glow) { tr[nt++] = (Tint){ 2, 0x000000, 0x005ff0, 0 }; tr[nt++] = (Tint){ 2, 0x00c0ff, 0x005ff0, 0 }; }
+        if (nt || !battle) tint_node(h, 0x5d, tr, nt);   /* one pass for all rules: a second would put the first's objects back */
         if (e == E_LINK) link_icon(h);
         if (e == E_MAGIC) skills_icon(h);
         L2D_SetColor(h, entry_col);
@@ -1284,7 +1361,7 @@ void menu_apply(void) {
     f = (void*)cmd_update_hook;   old = (u64)(g_base + 0x2360f0); patch_bytes(VT_CMD_UPDATE, (u8*)&old, (u8*)&f, 8, "cmd vtable");
     hook_call(0x238622, 0x2729f0, link_open_pad, "link open pad");
     hook_call(0x233111, 0x272940, link_confirm_pad, "link confirm pad");
-    hook_call(0x23301e, 0x272940, link_confirm_pad, "link end pad");
+    hook_call(0x23301e, 0x272940, link_end_pad, "link end pad");
     hook_call(0x2369b2, 0x272940, followup_pad, "follow-up pad");
     hook_call(0x2368b7, 0x272580, prompt_pad, "prompt pad");
     if (c_react) {
@@ -1339,6 +1416,9 @@ int *test_menu_cur(void) { return &g_cur; }
 int *test_menu_sel(void) { return g_sel; }
 int test_menu_input(u8 *cmd) { return menu_input(cmd); }
 void test_cmd_update(u8 *cmd) { cmd_update_hook(cmd); }
+void test_link_cursor(u8 *cmd, int open) { link_cursor(cmd, open); }
+int test_link_end_pad(u8 *pad) { return link_end_pad(pad); }
+int *test_revert(void) { return &g_revert; }
 void test_hd_frame(u8 *cmd, int grey) { hd_frame(cmd, grey); }
 void test_hdr_frame(int kind, int battle, float x, float y) { hdr_frame(kind, battle, x, y); }
 int test_skills_icon_plate(void) {                  /* a Skills entry plate, its icon set as the menu does */
