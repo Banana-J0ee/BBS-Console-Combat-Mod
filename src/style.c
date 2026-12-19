@@ -69,7 +69,7 @@ static float c_time_x = 107, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its 
                                                                         place; its size (1 = the menus') */
 
 /* The Command Style timer (2026-12-16): a style lasts StyleTime seconds, restarted by every new style (cmd+0x188 the
-   style, +0x1a8 its level), paused in the game's pause (its frame time
+   style, +0x1a8 its level), paused while a finisher plays (player state 0x14) and in the game's pause (its frame time
    cmd+0x20 is 0 there); forced styles (cmd+0x60 0x40000) and D-Links (+0x64 0x80) left alone.  Out: the game's own
    end of a style, 140232c10 (what the update runs when the gauge empties in a style, 2367ef): an available finisher
    dropped (206400), level 0 (2371d0), no candidate (1ce5b0 0x151), back to the normal style (237f20(cmd, 4)), the
@@ -124,7 +124,10 @@ void style_timer_tick(u8 *cmd) {
         if (g_debug) LOG("style: timer starts, style %x level %d, %.0f s", id, lv, c_style_time);
     } else if (lv != g_st_lv) { g_st_on = 0; return; }           /* the change is playing: no timer, no bar */
     if (!g_st_on) return;
-    /* no pause for a finisher (asked for: cmd+0x60 0xc000 is also set in ordinary combos) */
+    /* A finisher plays out: paused while the player is in state 0x14 (the log: only the finisher, from "fired" to its
+       end, both parts; style attacks are 0x10, items 0x12).  cmd+0x60 0xc000 is no use: set in combos too. */
+    { u8 *m = G(u8*, 0x10f9ee40), *pl = m ? *(u8**)(m + 0x118) : NULL;
+      if (pl && *(u16*)(pl + 0x304) == 0x14) return; }
     g_st_left -= dt;
     if (g_st_left > 0) return;
     LOG("style: time out, style %x level %d ends", id, lv);
