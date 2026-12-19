@@ -1948,3 +1948,4 @@ the Attack row (198), placed from the user's screenshot. t_style.
 2026-12-17: the style timer pauses while the player is in state 0x14 (the log: only the finisher, from 'fired' to its end; a time-out half a second into a finisher had left its second part with level 0 and no hit windows). Asked for.
 2026-12-17: StyleTime 20 (asked for).
 2026-12-17: StyleTime 22 (asked for).
+2026-12-17: StyleTime back to 25 (asked for).
