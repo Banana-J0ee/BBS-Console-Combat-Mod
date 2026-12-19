@@ -42,10 +42,10 @@ extern int g_debug;
 #define N_LV        4               /* nodes of a slot plate (layout 0x6f) */
 #define N_LEVEL     5
 
-#define L2D_Alive(h)            ((h) > 0 && FN(int, 0x1a60e0, int)(h) != 8)
+#define L2D_Alive(h)            ((h) > 0 && l2d_control(h) != 8)
 #define L2D_Show(h, on)         FN(int, 0x1a5b30, int, int)(h, on)
 #define L2D_IsVisible(h)        FN(int, 0x1a6060, int)(h)
-#define L2D_GetControl(h)       FN(int, 0x1a60e0, int)(h)
+#define L2D_GetControl(h)       l2d_control(h)
 #define L2D_SetControl(h, c)    FN(int, 0x1a7520, int, int)(h, c)
 #define L2D_SetPos(h, x, y)     FN(int, 0x1a7660, int, float, float)(h, x, y)
 #define L2D_ShowNode(h, n, on)  FN(int, 0x1a5b80, int, u16, int)(h, n, on)

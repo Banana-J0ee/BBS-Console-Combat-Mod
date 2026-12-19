@@ -981,6 +981,22 @@ static void t_haste(void) {
     { int n = charge_ticks(0, 5); CHECK(n == base, "Attack Haste (MP Rage now) does not speed the charge (%d)", n); }
     { int n = charge_ticks(2, 3); CHECK(n >= 1250 && n <= 1251, "two MP Haste with Attack Haste beside them: 1.2 -> %d ticks", n); }
     charge_ticks(0, 0);
+    /* Quickload: the D-Link ability bit [150f9eec0] by its slot, only while linked (cmd +0x64 bit 0x80) */
+    { extern float *test_quickload(void);
+      static u8 qcmd[0x400]; u8 *keep = G(u8*, 0x10f9ed40); u32 km = G(u32, 0x10f9eec0);
+      int slot = G(u8, 0x814900 + 0x1a6 * 0x18 + 7);
+      CHECK(*test_quickload() == 0.5f && slot == 1, "Quickload: 0.5, slot %d", slot);
+      G(u8*, 0x10f9ed40) = qcmd; *(u32*)(qcmd + 0x64) = 0x80; G(u32, 0x10f9eec0) = 1u << slot;
+      int n = charge_ticks(0, 0); CHECK(n >= 1000 && n <= 1001, "Quickload, linked: 25 / 1.5 s (%d ticks)", n);
+      n = charge_ticks(5, 0); CHECK(n >= 750 && n <= 751, "with 5 MP Haste: 25 / 2.0 s, added not multiplied (%d ticks)", n);
+      *(u32*)(qcmd + 0x64) = 0; n = charge_ticks(0, 0); CHECK(n >= 1500 && n <= 1501, "bit set but not linked: none (%d)", n);
+      *(u32*)(qcmd + 0x64) = 0x80; G(u32, 0x10f9eec0) = ~(1u << slot); n = charge_ticks(0, 0); CHECK(n >= 1500 && n <= 1501, "linked, other abilities only: none (%d)", n);
+      /* the link ends mid charge: the bonus goes with it */
+      G(u32, 0x10f9eec0) = 1u << slot; *test_mp() = 0; *test_burn() = 1; *test_charge() = 0;
+      for (int i = 0; i < 500; i++) test_tick(gauge);
+      float c1 = *test_charge(); *(u32*)(qcmd + 0x64) = 0; test_tick(gauge); float c2 = *test_charge();
+      CHECK(c1 > 49.9f && c1 < 50.1f && c2 - c1 > 0.066f && c2 - c1 < 0.067f, "link ends mid charge: 500 ticks at 1.5 = %.2f%%, then %.4f a tick", c1, c2 - c1);
+      G(u8*, 0x10f9ed40) = keep; G(u32, 0x10f9eec0) = km; charge_ticks(0, 0); }
 
     /* the texts: the game's "file is in memory" call (CRsrcCTD vtable slot 1), on the real files */
     const char *nf = getenv("BBS_MSG_NAMES"), *hf = getenv("BBS_MSG_HELP");
@@ -1797,10 +1813,28 @@ static void t_style(void) {
     int held = 1; for (int i = 0; i < 358; i++) if (site() != 2) held = 0;
     CHECK(held && *test_style_active(), "held until the timer is out");
     CHECK(site() == 3 && !*test_style_active(), "timer out: finisher branch (%d)", g_land);
+    /* the candidate changes while the offer is up: by the game during the fight - the time left stays; by an item
+       (the player in state 0x12 within the last second) - the offer's time from the start */
+    {   u16 st = *(u16*)(pl + 0x304);
+        *(u16*)(pl + 0x304) = 0;
+        CHECK(site() == 2 && *test_style_left() == 359.0f, "a new offer (%.0f)", *test_style_left());
+        for (int i = 0; i < 100; i++) site();
+        *(u16*)(cmd + 0x190) = 0x155;
+        CHECK(site() == 2 && *test_style_left() == 258.0f, "the game re-picks the style: the time left stays (%.0f)", *test_style_left());
+        *(u16*)(pl + 0x304) = 0x12; site(); *(u16*)(pl + 0x304) = 0;
+        for (int i = 0; i < 30; i++) site();
+        *(u16*)(cmd + 0x190) = 0x160;
+        CHECK(site() == 2 && *test_style_left() == 359.0f, "an item's style half a second after it: the time from the start (%.0f)", *test_style_left());
+        for (int i = 0; i < 70; i++) site();
+        *(u16*)(cmd + 0x190) = 0x15d;
+        CHECK(site() == 2 && *test_style_left() == 288.0f, "more than a second after the item: the game's again, the time stays (%.0f)", *test_style_left());
+        int n = 0; while (site() == 2 && n < 400) n++;
+        CHECK(!*test_style_active(), "and it runs out as before");
+        *(u16*)(cmd + 0x190) = 0x154; *(u16*)(pl + 0x304) = st; }
     {   extern float test_context_y(u8 *cmd), test_offer_y(u8 *cmd); extern int menu_react_prompt(u8 *cmd);
-        CHECK(test_context_y(cmd) == 160, "no offer: a context prompt at its own place (%.0f)", test_context_y(cmd));
+        CHECK(fabsf(test_context_y(cmd) - 162.344f) < 0.01f, "no offer: a context prompt by the window, its bottom where a full plate's was (%.3f)", test_context_y(cmd));
         CHECK(site() == 2 && *test_style_active() && *test_style_left() == 359.0f, "next full gauge: a new offer");
-        CHECK(test_offer_y(cmd) == 157 && test_context_y(cmd) == 141, "offer up: it stays by the window (%.0f), a context prompt goes above it (%.0f)", test_offer_y(cmd), test_context_y(cmd));
+        CHECK(fabsf(test_offer_y(cmd) - 162.344f) < 0.01f && fabsf(test_context_y(cmd) - 149.544f) < 0.01f, "offer up: by the window (%.3f), a context prompt right on it (%.3f)", test_offer_y(cmd), test_context_y(cmd));
         /* a context prompt is up as well: triangle answers the prompt, the offer stays */
         G(u32, 0x8f64930) = 0x1000; G(u32, 0x8f64934) = 0x1000; G(u32, 0x8f6493c) = 0x1000; G(u16, 0x8f6499c) = 0;
         *(u32*)(cmd + 0x60) |= 0x40000;
@@ -1880,7 +1914,48 @@ static void t_style(void) {
         CHECK(*(int*)(cmd + 0x1a8) == 0 && *(float*)(cmd + 0x130) == 0.0f, "KeepStyle = 0: back to the normal style, gauge empty (level %d, gauge %.0f)", *(int*)(cmd + 0x1a8), *(float*)(cmd + 0x130));
         *test_style_keep() = 1;
         /* a finisher that is USED still ends the style: the bit is only away for the offer's own call */
-        CHECK(*(u32*)(cmd + 0x64) & 0x20, "the revert-after-a-finisher flag is in place for a finisher that is used"); }
+        CHECK(*(u32*)(cmd + 0x64) & 0x20, "the revert-after-a-finisher flag is in place for a finisher that is used");
+        /* the Command Style timer: 25 s from each new style, paused by a finisher, out = the game's end of a style */
+        { extern float *test_style_timer(void); extern int test_style_timer_on(void); extern void style_timer_tick(u8 *cmd);
+          extern float *test_style_time(void);
+          CHECK(*test_style_time() == 25.0f, "StyleTime: 25 s built in (%g)", *test_style_time());
+          *test_style_time() = 25.0f;                     /* the counts below are for 25 s */
+          float dt_keep = *(float*)(cmd + 0x20); *(float*)(cmd + 0x20) = 1.0f; *(int*)(cmd + 0x9c) = 0;
+          *(int*)(cmd + 0x1a8) = 1; *(u16*)(cmd + 0x188) = 0x154; *(u16*)(cmd + 0x190) = 0x151; *(u32*)(cmd + 0x60) = 0; *(u32*)(cmd + 0x64) = 0x30;
+          *(float*)(cmd + 0x130) = *(float*)(cmd + 0x138) = 150.0f;
+          /* a change as the game makes it: the level first, the style ~1.1 s later */
+          *(int*)(cmd + 0x1a8) = 0; *(u16*)(cmd + 0x188) = 0x151; style_timer_tick(cmd);
+          *(int*)(cmd + 0x1a8) = 1; for (int i = 0; i < 66; i++) style_timer_tick(cmd);
+          CHECK(!test_style_timer_on(), "the level is up but the style not yet recorded: no timer, no bar");
+          *(u16*)(cmd + 0x188) = 0x154; style_timer_tick(cmd);
+          CHECK(test_style_timer_on() && *test_style_timer() == 1499.0f, "style timer: starts at 25 s when the style is in (%.0f ticks left)", *test_style_timer());
+          for (int i = 0; i < 998; i++) style_timer_tick(cmd);
+          *(u32*)(cmd + 0x60) = 0x4000; for (int i = 0; i < 300; i++) style_timer_tick(cmd);
+          CHECK(*test_style_timer() == 201.0f, "cmd+0x60 0x4000 (set in combos too): no pause (%.0f)", *test_style_timer());
+          *(u32*)(cmd + 0x60) = 0;
+          { static u8 fm[0x200], fpl[0x400]; u8 *km = G(u8*, 0x10f9ee40); *(u8**)(fm + 0x118) = fpl; G(u8*, 0x10f9ee40) = fm;
+            *(u16*)(fpl + 0x304) = 0x14; for (int i = 0; i < 100; i++) style_timer_tick(cmd);
+            CHECK(*test_style_timer() == 201.0f, "a finisher playing (player state 0x14): paused (%.0f)", *test_style_timer());
+            *(u16*)(fpl + 0x304) = 0x10; for (int i = 0; i < 100; i++) style_timer_tick(cmd);
+            CHECK(*test_style_timer() == 101.0f, "a style combo (state 0x10): runs (%.0f)", *test_style_timer());
+            G(u8*, 0x10f9ee40) = km; *test_style_timer() = 201.0f; }
+          *(u32*)(cmd + 0x60) = 0; *(float*)(cmd + 0x20) = 0; for (int i = 0; i < 50; i++) style_timer_tick(cmd);
+          CHECK(*test_style_timer() == 201.0f, "the game paused (frame time 0): paused (%.0f)", *test_style_timer());
+          *(float*)(cmd + 0x20) = 1.0f;
+          *(int*)(cmd + 0x1a8) = 2; *(u16*)(cmd + 0x188) = 0x157; style_timer_tick(cmd);
+          CHECK(*test_style_timer() == 1499.0f, "a new style: the timer starts again (%.0f)", *test_style_timer());
+          *(int*)(cmd + 0x1a8) = 1; *(u16*)(cmd + 0x188) = 0x154; style_timer_tick(cmd);
+          for (int i = 0; i < 1498; i++) style_timer_tick(cmd);
+          CHECK(*(int*)(cmd + 0x1a8) == 1 && test_style_timer_on(), "one tick before the end: still in the style");
+          style_timer_tick(cmd);
+          CHECK(*(int*)(cmd + 0x1a8) == 0 && !test_style_timer_on() && *(u16*)(cmd + 0x190) == 0x151 && !(*(u32*)(cmd + 0x64) & 0x100),
+                "time out: the game's end of a style - back to the normal style, not level 1 (level %d)", *(int*)(cmd + 0x1a8));
+          *(int*)(cmd + 0x1a8) = 1; *(u32*)(cmd + 0x60) = 0x40000; style_timer_tick(cmd);
+          CHECK(!test_style_timer_on(), "a forced style: no timer");
+          *(u32*)(cmd + 0x60) = 0; *(u32*)(cmd + 0x64) = 0xb0; style_timer_tick(cmd);
+          CHECK(!test_style_timer_on(), "linked (D-Link): no timer");
+          *(u32*)(cmd + 0x64) = 0x30; *(int*)(cmd + 0x1a8) = 0; style_timer_tick(cmd); *(float*)(cmd + 0x20) = dt_keep; *test_style_time() = 25.0f; }
+      }
       }
     /* a Command Style starts in the air: the start (28a950) is told "on the ground"; finisher-type and other changes are not */
     { extern int *test_style_air(void); extern u64 test_h_style_air(Ctx *c);
@@ -2041,6 +2116,9 @@ static void t_airslide(void) {
     printf("t_airslide done\n");
 }
 static void t_speed(void) {
+    { u8 *site = RVA(0x21e7f1); float *v = (float*)(site + 8 + *(s32*)(site + 4));
+      CHECK(site[0] == 0xf3 && site[3] == 0x0d && v != (float*)RVA(0x6ec4e8) && *v == 1.5f && *(float*)RVA(0x6ec4e8) == 2.0f,
+            "D-Link Haste: its load points at 1.5, the shared 2.0 untouched (%g)", *v); }
     u8 *p = memalign(16, 0x800), *mot = calloc(1, 0xb0), *phys = memalign(16, 0x200), *wp = calloc(1, 0x200);
     u8 *ctl = calloc(1, 0x60), *ent = calloc(2, 0x90), *desc = calloc(2, 0x34);
     static u8 patk[900 * 0x28];
@@ -2709,6 +2787,7 @@ extern void test_sc_pad_frame(void); extern int test_sc_tap(void); extern s8 *te
 extern int *test_menu_cur(void); extern int test_menu_step(u8 *cmd), test_confirm(u8 *pad, u8 *cmd);
 extern u8 *test_slot_plate(u8 *cmd, int slot);
 extern int sc_held(void), sc_want(void), sc_slot(int row), sc_assign(int row, int slot); extern void sc_set_hud(int on);
+extern int menu_prompt_dim(u32 *lay, u32 *txt, float *lvl);
 #define PAD_L1 0x400
 #define PAD_R1 0x800
 #define PAD_R2 0x200
@@ -2821,12 +2900,21 @@ static void t_shortcut(void) {
     sc_set_hud(0); pad(PAD_L1 | PAD_TRI, PAD_TRI);
     CHECK(!sc_held() && (G(u32, 0x8f64930) & PAD_TRI), "no command menu on screen: buttons untouched");
     sc_set_hud(1); pad(0, 0);
-    pad(PAD_L1 | PAD_R1 | PAD_TRI, PAD_TRI); CHECK(!sc_held() && (G(u32, 0x8f64934) & PAD_TRI), "L1 + R1: the shotlock's, untouched");
+    pad(PAD_L1 | PAD_R1, PAD_R1); CHECK(sc_held(), "L1 + a tap of R1 (lock-on): the list stays up");
     pad(0, 0);
+    *(u32*)(mgr + 0xf8) |= 0x40;                  /* the game: a shotlock is wanted */
+    pad(PAD_L1 | PAD_R1 | PAD_TRI, PAD_TRI); CHECK(!sc_held() && (G(u32, 0x8f64934) & PAD_TRI), "shotlock wanted: the shotlock's, untouched");
+    *(u32*)(mgr + 0xf8) &= ~0x40u; pad(0, 0);
+    *(u16*)(pl + 0x304) = 0x18;                   /* in the shotlock */
+    pad(PAD_L1 | PAD_TRI, PAD_TRI); CHECK(!sc_held() && (G(u32, 0x8f64934) & PAD_TRI), "shotlock running: untouched");
+    *(u16*)(pl + 0x304) = 0; pad(0, 0);
     pad(PAD_TRI, PAD_TRI); CHECK(!sc_held() && G(u32, 0x8f64930) == PAD_TRI, "without L1 nothing changes");
+    { u32 lc, tc; CHECK(!menu_prompt_dim(&lc, &tc, NULL) && lc == 0xffffffffu && tc == 0xff808080u, "list not up: prompts as they are"); }
     pad(0, 0);
     /* L1 held: the face buttons leave the pad words; triangle = row 1 = slot 2 = Strike Raid */
     pad(PAD_L1, PAD_L1); CHECK(sc_held() && sc_want() < 0, "L1 held: shortcut list up");
+    { u32 lc, tc; float lv; int d = menu_prompt_dim(&lc, &tc, &lv);
+      CHECK(d && lc == 0xff808080u && tc == 0xff808080u && lv == 0.5f, "list up: prompts darkened to half, name grey (%x %x)", lc, tc); }
     pad(PAD_L1 | PAD_TRI, PAD_TRI);
     CHECK(sc_held() && G(u32, 0x8f64930) == PAD_L1 && G(u32, 0x8f64934) == 0 && G(u32, 0x8f6493c) == 0, "triangle taken from the pad (%x %x)", G(u32, 0x8f64930), G(u32, 0x8f64934));
     CHECK(sc_want() == 1, "wanted row %d", sc_want());
@@ -2843,9 +2931,9 @@ static void t_shortcut(void) {
       pad(CIR, CIR); CHECK(!sc_held() && (G(u32, 0x8f64930) & CIR) && (G(u32, 0x8f64934) & CIR), "circle without L1: the game's");
       pad(CIR, 0);
       pad(PAD_L1 | CIR, PAD_L1);
-      CHECK(sc_held() && sc_want() < 0 && !(G(u32, 0x8f64930) & CIR), "circle held, then L1: the list comes up, no shortcut is used");
-      pad(PAD_L1 | CIR, CIR); pad(PAD_L1 | CIR, CIR);
-      CHECK(sc_want() < 0, "still held: still nothing, whatever the game's count says");
+      CHECK(sc_held() && sc_want() < 0 && (G(u32, 0x8f64930) & CIR) && !(G(u32, 0x8f64934) & CIR), "circle held, then L1: the list comes up, no shortcut is used, circle still held for the game (a glide goes on)");
+      pad(PAD_L1 | CIR, 0); pad(PAD_L1 | CIR, CIR);
+      CHECK(sc_want() < 0 && (G(u32, 0x8f64930) & CIR) && !(G(u32, 0x8f6493c) & CIR), "still held: still nothing, still the game's, no repeat");
       test_menu_step(cmd);
       CHECK(*(u16*)(cmd + 0x80) == 0, "and nothing was queued");
       pad(PAD_L1, 0); pad(PAD_L1 | CIR, CIR);
@@ -2861,7 +2949,13 @@ static void t_shortcut(void) {
       CHECK(!(G(u32, 0x8f64930) & CIR) && (G(u32, 0x8f64930) & PAD_TRI) && (G(u32, 0x8f64934) & PAD_TRI), "another button pressed meanwhile is the game's");
       pad(0, 0); pad(CIR, CIR);
       CHECK((G(u32, 0x8f64930) & CIR) && (G(u32, 0x8f64934) & CIR), "let go and pressed again: the game's");
-      pad(0, 0); *(u64*)(cmd + 0x80) = 0; }
+      /* held through the whole showing: the game's all along, not blocked when the list goes */
+      pad(CIR, 0); pad(PAD_L1 | CIR, PAD_L1); pad(PAD_L1 | CIR, 0); pad(CIR, 0);
+      CHECK(!sc_held() && (G(u32, 0x8f64930) & CIR) && sc_want() < 0, "circle held through the list: still the game's after it");
+      /* pressed in the same frame as L1: a press, the list's */
+      pad(0, 0); pad(PAD_L1 | CIR, PAD_L1 | CIR);
+      CHECK(sc_want() == 0 && !(G(u32, 0x8f64930) & CIR), "circle pressed with L1: its shortcut");
+      sc_done(); pad(0, 0); *(u64*)(cmd + 0x80) = 0; }
     /* a tap of L1 (camera behind the character / next target) is reported on release */
     pad(PAD_L1, PAD_L1); CHECK(!test_sc_tap(), "nothing on the press");
     pad(PAD_L1, 0); pad(PAD_L1, 0); pad(0, 0); CHECK(test_sc_tap() == 1, "tap on release");
@@ -3060,7 +3154,7 @@ static void t_sclist(void) {
     for (int r = 0; r < 4; r++) {
         CHECK(FN(int, 0x1a60e0, int)(e[r]) == 0 && FN(int, 0x1a6060, int)(e[r]) == 1, "row %d: the long plate (control %d), visible", r, FN(int, 0x1a60e0, int)(e[r]));
         FN(int, 0x1a6290, int, float*, float*)(e[r], &x, &y);
-        CHECK(y == 198 + r * 15, "row %d at y %.0f", r, y);
+        CHECK(y == 199 + r * 15, "row %d at y %.0f", r, y);
     }
     /* the body: our records on the seven objects, the game's key format */
     {   typedef struct { s32 maxf; s16 spr; u16 key; u8 keyn[11]; u8 kind, blend, flag, sciss, z; } Anim;
@@ -3594,6 +3688,38 @@ static void t_menu(void) {
         *(u32*)(cmd + 0x60) &= ~0x10000000u;
         #undef CIRCLE
     }
+    /* the cursor when a D-Link starts or ends: to Attack when one starts or is reverted, left alone when one ends on
+       its own (gauge out, link finisher) */
+    {   extern void test_link_cursor(u8 *cmd, int open); extern int test_link_end_pad(u8 *pad); extern int *test_revert(void);
+        u8 *pd = mgr + 0x58; int k_cur = *cur; u32 k64 = *(u32*)(cmd + 0x64);
+        #define LINKED(on) (*(u32*)(cmd + 0x64) = (on) ? (k64 | 0x80) : (k64 & ~0x80u))
+        LINKED(0); test_link_cursor(cmd, 0); *test_revert() = 0;
+        *cur = 3; test_link_cursor(cmd, 1); LINKED(1); test_link_cursor(cmd, 0);
+        CHECK(*cur == 0, "a D-Link chosen from the list: the cursor to Attack (%d)", *cur);
+        *cur = 3;                                                    /* back on D-Link: its list holds Revert */
+        G(u32, 0x8f64930) = 0; G(u32, 0x8f64934) = 0; G(u32, 0x8f6493c) = 0;
+        CHECK(test_link_end_pad(pd) == 0 && *test_revert() == 0, "no press: no Revert noted");
+        G(u32, 0x8f64930) = PAD_X; G(u32, 0x8f64934) = PAD_X; G(u32, 0x8f6493c) = PAD_X; G(u16, 0x8f6499c) = 0;
+        CHECK(test_link_end_pad(pd) != 0 && *test_revert() > 0, "Revert pressed: noted (%d)", *test_revert());
+        G(u32, 0x8f64930) = 0; G(u32, 0x8f64934) = 0; G(u32, 0x8f6493c) = 0;
+        for (int i = 0; i < 40; i++) test_link_cursor(cmd, 0);      /* the revert plays: still linked */
+        CHECK(*cur == 3, "still linked while the revert plays: the cursor waits (%d)", *cur);
+        LINKED(0); test_link_cursor(cmd, 0);
+        CHECK(*cur == 0 && *test_revert() == 0, "the link ended after Revert: the cursor to Attack (%d)", *cur);
+        /* ended on its own */
+        LINKED(1); test_link_cursor(cmd, 0); *cur = 3; test_link_cursor(cmd, 0);
+        LINKED(0); test_link_cursor(cmd, 0);
+        CHECK(*cur == 3, "the link ran out on its own: the cursor stays on D-Link (%d)", *cur);
+        LINKED(1); test_link_cursor(cmd, 0); *cur = 1; LINKED(0); test_link_cursor(cmd, 0);
+        CHECK(*cur == 1, "ran out with the cursor on Magic: it stays on Magic (%d)", *cur);
+        /* a Revert press the game did not act on is forgotten, and a later natural end leaves the cursor */
+        LINKED(1); test_link_cursor(cmd, 0); *cur = 3; *test_revert() = 2;
+        test_link_cursor(cmd, 0); test_link_cursor(cmd, 0);
+        CHECK(*test_revert() == 0, "a Revert press that did not end the link: forgotten");
+        LINKED(0); test_link_cursor(cmd, 0);
+        CHECK(*cur == 3, "a later natural end: the cursor stays (%d)", *cur);
+        #undef LINKED
+        *(u32*)(cmd + 0x64) = k64; *cur = k_cur; *test_revert() = 0; test_link_cursor(cmd, 0); }
     /* busy player: nothing is used, list stays */
     press(PAD_X); *(u32*)(pl + 0x318) = 0; press(PAD_X);
     CHECK(*st == 1 && *(u64*)(cmd + 0x80) == 0 && *test_mp() == 90, "no cast while the player is busy");
@@ -3725,12 +3851,12 @@ static void t_header(void) {
 static void t_listhdr(void) {
     extern float test_list_y(int e, int idx, int n); extern void test_hdr_frame(int kind, int battle, float x, float y); extern int *test_hdr(void);
     extern int test_hd_patch(u8 *pix, int w, int h); extern void test_set_hd_art(int on); extern int tex_hd_art_ready(void);
-    /* rows: the menu's are at 198 / 213 / 228 / 243 (Attack, Magic, Items, D-Link), 15 apart */
-    CHECK(test_list_y(1, 0, 1) == 213 && test_list_y(1, 0, 3) == 213 && test_list_y(1, 2, 3) == 243, "Magic, up to 3 rows: from the Magic row down (%.0f, %.0f..%.0f)", test_list_y(1, 0, 1), test_list_y(1, 0, 3), test_list_y(1, 2, 3));
-    CHECK(test_list_y(1, 0, 4) == 198 && test_list_y(1, 3, 4) == 243, "Magic, 4 rows: ends on the last row, starts one higher (%.0f..%.0f)", test_list_y(1, 0, 4), test_list_y(1, 3, 4));
-    CHECK(test_list_y(1, 0, 7) == 198 - 45 && test_list_y(1, 6, 7) == 243 && test_list_y(1, 3, 7) == 198, "Magic, 7 rows: grows above the menu (%.0f..%.0f)", test_list_y(1, 0, 7), test_list_y(1, 6, 7));
-    CHECK(test_list_y(2, 0, 1) == 228 && test_list_y(2, 1, 2) == 243 && test_list_y(2, 0, 3) == 213 && test_list_y(2, 2, 3) == 243, "Items: from the Items row; 3 rows start on the Magic row (%.0f, %.0f)", test_list_y(2, 0, 1), test_list_y(2, 0, 3));
-    CHECK(test_list_y(3, 0, 1) == 243 && test_list_y(3, 0, 3) == 213 && test_list_y(3, 2, 3) == 243, "D-Link: always ends on its own row, the last (%.0f, %.0f..)", test_list_y(3, 0, 1), test_list_y(3, 0, 3));
+    /* rows: the menu's are at 199 / 214 / 229 / 244 (Attack, Magic, Items, D-Link), 15 apart */
+    CHECK(test_list_y(1, 0, 1) == 214 && test_list_y(1, 0, 3) == 214 && test_list_y(1, 2, 3) == 244, "Magic, up to 3 rows: from the Magic row down (%.0f, %.0f..%.0f)", test_list_y(1, 0, 1), test_list_y(1, 0, 3), test_list_y(1, 2, 3));
+    CHECK(test_list_y(1, 0, 4) == 199 && test_list_y(1, 3, 4) == 244, "Magic, 4 rows: ends on the last row, starts one higher (%.0f..%.0f)", test_list_y(1, 0, 4), test_list_y(1, 3, 4));
+    CHECK(test_list_y(1, 0, 7) == 199 - 45 && test_list_y(1, 6, 7) == 244 && test_list_y(1, 3, 7) == 199, "Magic, 7 rows: grows above the menu (%.0f..%.0f)", test_list_y(1, 0, 7), test_list_y(1, 6, 7));
+    CHECK(test_list_y(2, 0, 1) == 229 && test_list_y(2, 1, 2) == 244 && test_list_y(2, 0, 3) == 214 && test_list_y(2, 2, 3) == 244, "Items: from the Items row; 3 rows start on the Magic row (%.0f, %.0f)", test_list_y(2, 0, 1), test_list_y(2, 0, 3));
+    CHECK(test_list_y(3, 0, 1) == 244 && test_list_y(3, 0, 3) == 214 && test_list_y(3, 2, 3) == 244, "D-Link: always ends on its own row, the last (%.0f, %.0f..)", test_list_y(3, 0, 1), test_list_y(3, 0, 3));
     /* the words in the command sheet: every language's sheet is recognised, nothing else is */
     static u8 g_emb_px[3];
     static const char *envs[3] = { "BBS_CMD_RAW", "BBS_CMD_RAW_JP", "BBS_CMD_RAW_FR" };
@@ -4034,6 +4160,174 @@ static void on_segv(int sig, siginfo_t *si, void *uc_) {
     printf("  stack rvas:"); for (int i = 0; i < 96; i++) if (sp[i] >= (u64)g_base + 0x1000 && sp[i] < (u64)g_base + 0x632000) printf(" %llx", (unsigned long long)(sp[i] - (u64)g_base));
     printf("\n"); fflush(stdout); _exit(11);
 }
+/* the offer's time in the menus' figures, on the real 2D-layout runtime (needs BBS_NUM_L2D = num_01.l2d of
+   arc/pc/p00common.arc): digits from sequence 0x32, drawn into a private copy of sequence 0x39's object 1 */
+void veh_first(void) { }               /* main.c's (not linked here) */
+extern void dg_forget(void);
+extern void hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, float level, int prio, int show);
+extern void hud_timer_digits_shape(float wx, float hy); extern void hud_timer_digits_tenths(float ts); extern void hud_timer_digits_red(int tenths);
+extern int l2d_control(int h);
+extern void hud_timer_bar(int *ph, float left, float top, float w, float hgt, float frac, u32 fill, int prio, int show);
+static void t_offertime(void) {
+    const char *fn = getenv("BBS_NUM_L2D");
+    if (!fn) { printf("  (skipped: BBS_NUM_L2D not set)\n"); return; }
+    FILE *f = fopen(fn, "rb"); if (!f) { printf("  cannot open %s\n", fn); fails++; return; }
+    u8 *img = memalign(16, 0x80000); size_t n = fread(img, 1, 0x80000, f); fclose(f); (void)n;
+    *(u8*)RVA(0x111660) = 0xC3; *(u8*)RVA(0x10c5e0) = 0xC3; memcpy(RVA(0x11a8a0), "\x31\xc0\xc3", 3);
+    *(u8*)RVA(0x1aa620) = 0xC3;
+    FN(void, 0x1a6d70, void)();
+    dg_forget();
+    int h = 0;
+    hud_timer_digits(&h, 100, 50, 1, 165, 1, 11, 1);
+    CHECK(h == 0, "num_01 not loaded: nothing drawn, no instance");
+    int d = FN(int, 0x1a6fb0, void*, const char*, int)(img, "num_01.l2d", 0);
+    CHECK(d > 0, "num_01 registered: %d", d);
+    hud_timer_digits(&h, 100, 50, 1, 165, 1, 11, 1);
+    CHECK(h > 0, "16\"5: an instance (%d)", h);
+    Pair *q = NULL; int c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
+    CHECK(c == 8 && q, "object 1: 8 quads (%d)", c);
+    if (c == 8 && q) {
+        CHECK(q[1].p->u0 == 4 && q[1].p->v0 == 58 && q[1].p->u1 == 34 && q[1].p->v1 == 78, "tens: 1 (%d,%d)", q[1].p->u0, q[1].p->v0);
+        CHECK(q[3].p->u0 == 36 && q[3].p->v0 == 78, "units: 6 (%d,%d)", q[3].p->u0, q[3].p->v0);
+        CHECK(q[5].p->u0 == 4 && q[5].p->v0 == 78, "tenths: 5 (%d,%d)", q[5].p->u0, q[5].p->v0);
+        CHECK(q[6].p->u0 == 130 && q[7].p->u0 == 130 && q[6].g->x0 == 27 * 4 && q[7].g->x0 == 30 * 4, "the two ticks of \" (%d %d)", q[6].g->x0, q[7].g->x0);
+        CHECK(q[0].p->col[0] == 0x80000000u && q[1].p->col[0] == 0x80808080u && q[0].g->x0 == 4 && q[1].g->x0 == 0, "a black copy one unit down-right first (drawn under), then the digit");
+        { u8 *sc = FN(u8*, 0x1a5fd0, int)(h); u8 *o1 = **(u8***)(sc + 0xa8) + 0x50; u8 *r = *(u8**)(o1 + 0x30); u8 *kt = *(u8**)(o1 + 0x38);
+          u32 col = *(u32*)(kt + *(u16*)(r + 6) * 12 + 4);
+          CHECK(r[18] == 1 && col == 0xfff0f0f0u, "the canvas's colour key: the game's front digits' fff0f0f0, not the black 80000000 (%08x)", col); }
+        CHECK(q[5].g->x0 == 34 * 4 && q[5].g->x1 == 49 * 4 && q[5].g->y1 == 40, "tenths at 34, 15 x 10");
+    }
+    for (int o = 2; o <= 7; o++) { Pair *m = NULL; int k = FN(int, 0x1a6350, int, int, Pair**)(h, o, &m);
+        int empty = 1; for (int i = 0; i < k && m; i++) if (m[i].g->x0 || m[i].g->x1 || m[i].g->y0 || m[i].g->y1) empty = 0;
+        CHECK(empty, "object %d emptied", o); }
+    hud_timer_digits(&h, 100, 50, 0.5f, 95, 0.5f, 11, 1);
+    c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
+    CHECK(c == 8 && q && q[0].g->x1 == 0 && q[1].g->x1 == 0 && q[3].p->u0 == 4 && q[3].p->v0 == 98, "9\"5: no leading 0, units 9");
+    CHECK(q[3].p->col[0] == 0x80404040u && q[2].p->col[0] == 0x80000000u, "half brightness: the digits dimmed, the black copy as it is (%08x)", q[3].p->col[0]);
+    CHECK(q[3].g->x0 == 13 * 2, "size 0.5: 13 units -> %d sprite units at 4 a unit", q[3].g->x0);
+    hud_timer_digits(&h, 100, 50, 1, 999, 1, 11, 1);
+    c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
+    CHECK(q[1].p->u0 == 4 && q[1].p->v0 == 98 && q[3].p->u0 == 4 && q[3].p->v0 == 98, "past 99 s: 99");
+    hud_timer_digits_shape(0.5f, 2);
+    hud_timer_digits(&h, 100, 50, 1, 165, 1, 11, 1);
+    c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
+    CHECK(q[3].g->x0 == 26 && q[3].g->x1 == 56 && q[3].g->y1 == 80 && q[2].g->x0 == 30 && q[2].g->y0 == 4 && q[2].g->y1 == 84,
+          "width 0.5, height 2: units at 13 x 0.5, 7.5 wide, 20 high; the copy still one unit down-right");
+    hud_timer_digits_shape(1, 1);
+    hud_timer_digits_tenths(0.5f);
+    hud_timer_digits(&h, 100, 50, 1, 165, 1, 11, 1);
+    c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
+    CHECK(q[5].g->x0 == 34 * 4 && q[5].g->x1 == (int)(41.5f * 4 + 0.5f) && q[5].g->y0 == 10 && q[5].g->y1 == 30 && q[3].g->y0 == 0 && q[3].g->y1 == 40,
+          "tenths at half size: 7.5 x 5 centred on the seconds' middle, the seconds as they were");
+    hud_timer_digits_tenths(1);
+    hud_timer_digits_red(20);
+    hud_timer_digits(&h, 100, 50, 1, 19, 1, 11, 1);
+    c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
+    CHECK(q[3].p->col[0] == 0x80181880u && q[2].p->col[0] == 0x80000000u && q[6].p->col[0] == 0x80181880u, "under 2 s: figures red, the black copy black");
+    hud_timer_digits(&h, 100, 50, 1, 20, 1, 11, 1);
+    c = FN(int, 0x1a6350, int, int, Pair**)(h, 1, &q);
+    CHECK(q[3].p->col[0] == 0x80808080u, "at 2 s: figures as before");
+    hud_timer_digits_red(0);
+    /* the 2D system shut down before the HUD (on the way to the title screen): asking an instance's control used
+       to fault (1401a60e0 reads the manager untested) - now every handle is dead, the destroy is skipped, nothing faults */
+    { u8 *mgr = G(u8*, 0x8f87fe0); int hb = 0, hd = h;
+      hud_timer_bar(&hb, 10, 10, 84, 2.6f, 0.5f, 0x8020a0ffu, 11, 1);
+      G(u8*, 0x8f87fe0) = NULL;
+      CHECK(l2d_control(hd) == 8 && l2d_control(hb) == 8, "2D system gone: every instance dead (control 8)");
+      hud_timer_digits(&hd, 0, 0, 1, -1, 1, 0, 0);
+      hud_timer_bar(&hb, 0, 0, 0, 0, -1, 0, 0, 0);
+      CHECK(hd == 0 && hb == 0, "2D system gone: the offer's time and bar forgotten without a fault");
+      G(u8*, 0x8f87fe0) = mgr;
+      FN(void, 0x1a57f0, int)(h); h = 0; }
+    hud_timer_digits(&h, 100, 50, 1, 165, 1, 11, 1);
+    int keep = h;
+    hud_timer_digits(&h, 0, 0, 1, -1, 1, 0, 0);
+    CHECK(h == 0 && FN(u8*, 0x1a5fd0, int)(keep) == NULL, "removed");
+    printf("t_offertime done\n");
+}
+/* the offer plate's drain, on the real 2D-layout runtime (BBS_PLATE_L2D = bc01_00.l2d): the coloured shell cut from
+   the right at the time left, texture cropped and colours taken at the cut; the black copy under it */
+extern int test_plate_make(int kind); extern void test_shell_take(int h, int kind, int black);
+extern void test_shell_cut(float f); extern int test_shell_n(int *x0, int *x1);
+typedef struct { s16 x0, y0, x1, y1; u16 part, attr; } DGrp;
+typedef struct { s16 u0, v0, u1, v1; u32 col[4]; } DPart;
+typedef struct { DGrp *g; DPart *p; } DPair;
+static int dr_quads(int h, u16 node, int o, DPair **q) { *q = NULL; return FN(int, 0x1a6980, int, u16, int, DPair**)(h, node, o, q); }
+static void t_offerdrain(void) {
+    const char *fn = getenv("BBS_PLATE_L2D");
+    if (!fn) { printf("  (skipped: BBS_PLATE_L2D not set)\n"); return; }
+    FILE *f = fopen(fn, "rb"); if (!f) { printf("  cannot open %s\n", fn); fails++; return; }
+    u8 *img = memalign(16, 0x80000); size_t n = fread(img, 1, 0x80000, f); fclose(f); (void)n;
+    *(u8*)RVA(0x111660) = 0xC3; *(u8*)RVA(0x10c5e0) = 0xC3; memcpy(RVA(0x11a8a0), "\x31\xc0\xc3", 3);
+    *(u8*)RVA(0x1aa620) = 0xC3;
+    FN(void, 0x1a6d70, void)();
+    FN(int, 0x1a6fb0, void*, const char*, int)(img, "bc01_00.l2d", 0);
+    G(int, 0x10f9ed48) = FN(int, 0x1a64f0, const char*)("bc01_00.l2d"); G(int, 0x10f9ed4c) = FN(int, 0x1a64f0, const char*)("bc01_00:0");
+    for (int kind = 1; kind <= 2; kind++) {
+        u16 node = kind == 1 ? 0x5a : 1;
+        int back = test_plate_make(kind), h = test_plate_make(kind);
+        { extern float *test_l2d_matrix(int h); extern int l2d_height(int h, float sy);
+          float *m = test_l2d_matrix(h);
+          CHECK(m && l2d_height(h, 0.75f) && m[0] == 1.0f && m[4] == 0.75f && m[1] == 0 && m[3] == 0,
+                "kind %d: height-only resize: width 1, height 0.75 (%g %g)", kind, m ? m[0] : -1, m ? m[4] : -1);
+          FN(int, 0x1a7660, int, float, float)(h, 12, 34);
+          CHECK(l2d_height(h, 0.75f) && m[4] == 0.75f, "kind %d: again, every frame", kind);
+          l2d_height(h, 1.0f); CHECK(m[0] == 1.0f && m[4] == 1.0f, "kind %d: 1 = the game's", kind); }
+        if (kind == 1) { extern float plate_height(void); extern void prompt_fit(int h); extern float *test_l2d_matrix(int h); extern int l2d_height(int h, float sy);
+          int ph = FN(int, 0x1a4ec0, int, u16, int, void*)(G(int, 0x10f9ed48), 7, 0, NULL);
+          FN(int, 0x1a7fb0, int, u16, int, u16, int)(ph, 0x5a, G(int, 0x10f9ed4c), 0x19d, 0);
+          float *pm = test_l2d_matrix(ph);
+          CHECK(ph > 0 && pm && l2d_height(ph, plate_height()) && pm[0] == 1.0f && pm[4] == 0.80f,
+                "the context prompt plate (layout 7, 0x19d): as short as the offer's (%g)", pm ? pm[4] : -1);
+          prompt_fit(ph); prompt_fit(ph);                 /* no text objects offline: must just do nothing */
+          FN(void, 0x1a57f0, int)(ph); }
+        { extern void test_text_raise(int h, u16 node); u8 *to = NULL;
+          if (FN(int, 0x1a66c0, int, u16, u8**, int)(h, 0, &to, 0) && to) {
+              int x = (s8)to[0x2b4], y = (s8)to[0x2b5]; test_text_raise(h, 0);
+              CHECK((s8)to[0x2b4] == x && (s8)to[0x2b5] == y - 2, "kind %d: the name raised 2 at 0.80 (y %d -> %d), x kept", kind, y, (s8)to[0x2b5]);
+          } else printf("  (kind %d: no text object offline)\n", kind); }
+        CHECK(back > 0 && h > 0, "kind %d: back %d and plate %d made", kind, back, h);
+        test_shell_take(back, kind, 1);
+        test_shell_take(h, kind, 0);
+        int x0, x1, ns = test_shell_n(&x0, &x1);
+        CHECK(ns >= 4 && x0 == 5 && x1 == 127, "kind %d: %d shell quads, span %d..%d", kind, ns, x0, x1);
+        /* the back: shell black, nothing else */
+        int blk = 1, other = 0;
+        for (int o = 0; o < 32; o++) { DPair *q; int c = dr_quads(back, node, o, &q);
+            for (int i = 0; i < c && q; i++) {
+                int sh = q[i].p->u0 >= 176 && q[i].p->u1 <= 246 && q[i].p->v0 >= 48 && q[i].p->v1 <= 86 && q[i].p->v0 < q[i].p->v1;
+                if (sh) { for (int k = 0; k < 4; k++) if (q[i].p->col[k] != 0x80000000u) blk = 0; }
+                else if (q[i].g->x0 || q[i].g->x1 || q[i].g->y0 || q[i].g->y1) other++; } }
+        CHECK(blk && other == 0, "kind %d: the back copy's shell black, everything else empty (%d left)", kind, other);
+        /* find the plate's middle quad (32..109) and arrow tip (109..127) of the first shell object */
+        DPair *mid = NULL, *tip = NULL, *cap = NULL; u32 mc0 = 0, mc1 = 0; int tu0 = 0, tu1 = 0;
+        for (int o = 0; o < 32 && !mid; o++) { DPair *q; int c = dr_quads(h, node, o, &q);
+            for (int i = 0; i < c && q; i++) {
+                if (q[i].g->x0 == 32 && q[i].g->x1 == 109 && q[i].p->v0 == 48) { mid = &q[i]; mc0 = q[i].p->col[0]; mc1 = q[i].p->col[1]; }
+                if (q[i].g->x0 == 109 && q[i].g->x1 == 127 && q[i].p->v0 == 48) { tip = &q[i]; tu0 = q[i].p->u0; tu1 = q[i].p->u1; }
+                if (q[i].g->x0 == 5 && q[i].p->v0 == 48) cap = &q[i]; }
+            if (!(mid && tip && cap)) { mid = tip = cap = NULL; } }
+        CHECK(mid && tip && cap, "kind %d: the middle, the tip and the cap of one shell object found", kind);
+        if (!(mid && tip && cap)) continue;
+        test_shell_cut(1.0f);
+        CHECK(mid->g->x1 == 109 && tip->g->x1 == 127 && tip->p->u1 == tu1, "kind %d: full - as it was", kind);
+        test_shell_cut(0.9f);                      /* b = 5 + 122 * 0.9 = 114.8 -> 115: inside the tip */
+        CHECK(mid->g->x1 == 109 && tip->g->x1 == 115 && tip->p->u1 == tu0 + (int)((tu1 - tu0) * (6.0f / 18.0f) + 0.5f),
+              "kind %d: 0.9 - cut in the arrow tip at 115, its texture cropped (u1 %d, not squeezed)", kind, tip->p->u1);
+        test_shell_cut(0.5f);                      /* b = 5 + 61 = 66: inside the middle */
+        { float t = (66.0f - 32.0f) / 77.0f; u32 want = 0;
+          for (int sh = 0; sh < 32; sh += 8) { float a = (float)(mc0 >> sh & 0xff), b = (float)(mc1 >> sh & 0xff); want |= (u32)(a + (b - a) * t + 0.5f) << sh; }
+          CHECK(mid->g->x1 == 66 && mid->p->col[1] == want && mid->p->col[0] == mc0 && tip->g->x1 == tip->g->x0,
+                "kind %d: half - middle cut at 66 with the colour of that spot (%08x), the tip gone", kind, mid->p->col[1]); }
+        test_shell_cut(0.0f);
+        CHECK(cap->g->x1 == cap->g->x0 && mid->g->x1 == mid->g->x0, "kind %d: empty - nothing of the colour left", kind);
+        test_shell_cut(1.0f);
+        CHECK(mid->g->x1 == 109 && mid->p->col[1] == mc1 && tip->g->x1 == 127 && tip->p->u1 == tu1 && cap->g->x1 > cap->g->x0,
+              "kind %d: taken - full again, exactly as it was", kind);
+        FN(void, 0x1a57f0, int)(h); FN(void, 0x1a57f0, int)(back);
+    }
+    printf("t_offerdrain done\n");
+}
 int main(int argc, char **argv) {
     const char *exe = argc > 1 ? argv[1] : getenv("BBS_EXE");
     if (!exe) { fprintf(stderr, "usage: run <path to KINGDOM HEARTS Birth by Sleep FINAL MIX.exe>  (or set BBS_EXE)\n"); return 2; }
@@ -4070,6 +4364,8 @@ int main(int argc, char **argv) {
     bad |= run("t_guard", t_guard);
     bad |= run("t_gone", t_gone);
     bad |= run("t_shadow", t_shadow);
+    bad |= run("t_offertime", t_offertime);
+    bad |= run("t_offerdrain", t_offerdrain);
     bad |= run("t_colours", t_colours);
     bad |= run("t_header", t_header);
     bad |= run("t_listhdr", t_listhdr);

@@ -1691,3 +1691,262 @@ Without Focus Exchange they work like the cures: usable with any SP outside a ch
 starts (is_all = CureUsesAllMP cures + the list: mp_spend, mp_would_burn, "SP All").  With Focus Exchange on (they
 are physical) they need the whole Focus gauge - 100, the value the game's setter 20ad00 calls MAX (6ec5b4) - and
 empty it (fx_need, fx_ready, fx_progress, fx_spend); the description says "FP All".
+
+## The menu cursor after a D-Link Revert (2026-12-02; menu.c link_cursor, link_end_pad)
+Reported: entering a D-Link puts the cursor on Attack, reverting leaves it on D-Link.  The cursor went to Attack only
+when the D-Link list closed into a link (link_active = cmd+0x64 bit 0x80).  A Revert is the list's "end the link":
+233xxx tests the confirm button at 2332fe while linked (cmd+0x60 bit 0x100000), then queues command 0x189.  That
+pad test now has its own hook (link_end_pad) that notes the press for 300 frames; when the link ends with the note
+set, the cursor goes to Attack.  A link that ends on its own (gauge out, link finisher, forced) leaves the cursor
+where it was; a press the game did not act on is forgotten after the 300 frames.  Debug lines for each case.
+Test in t_menu.
+
+## Solid menu plates (2026-12-02; menu.c `[Menu] PlatesSolid`)
+Reported: the menu's entries and the Magic / Items rows not under the cursor are see-through in their coloured part.
+The deck plate's body (node 0x5d, sprite 0; the cursor body sprite 17) is drawn with colour keys at alpha a0.  The
+D-Link rows were already made solid (DLinkRowsSolid: the key's alpha to ff).  Now the same for the Magic / Items
+rows (row_colours: the list's colour with alpha ff) and the four main entries: a Tint rule may now set only the
+alpha (alpha_only), so the entries keep the game's own colour (blue in the field, yellow in battle) with alpha ff.
+Not checked in a test (needs the game's layout files): to be checked in game.
+
+## Combat menu glow out of battle (2026-12-03; menu.c menu_frame)
+Reported: out of battle (the blue combat menu) the entry under the cursor has no glow; in battle and in the lists it
+has.  It never had: the field body lays sprite 2 (object 6, black) over the inside, so cursor_body()'s gradient is
+hidden (the NOTES line "black inside in the field").  Now the entry under the cursor, when usable and out of battle,
+gets what the Magic / Items rows get: row_fill() puts the gradient in that sprite and a rule {2, 000000 -> 005ff0}
+(in the same tint_node pass as PlatesSolid's) turns its black into the field blue.  Battle and unusable entries as
+they were.  Not checked in a test (needs the layout files): to be checked in game.
+
+## Shortcut list and R1 (2026-12-03; shortcut.c shotlocking)
+Reported: holding L1 (the list up), a tap of R1 to lock on hid the list for as long as R1 was down.  The mod's own
+rule: the list needed L1 held and R1 not held (the PSP's L1 + R1 shotlock).  In HD the shotlock depends on the control
+type; the pad update (1400272160) sets bit 0x40 of the pad's flags (+0xa0) when one is wanted: type 0 L1 + R1 held,
+type 1 both held >= 16 frames (1406ec594 = 16.0), type 2 R1 held >= 16 frames.  The game reads it through 1402726f0
+(its one caller 21faae turns it into the shotlock request pl+0x31c |= 0x40); the shotlock itself is player state 0x18
+(273190 there: the fire button's new press).  The list now hides on that bit or on state 0x18, not on R1: a lock-on tap
+leaves it up.  The bit is set later in the frame than pad_frame runs, so the list may go one frame late (a face
+button down then stays the game's-hidden until let go, g_face_block).  Test in t_shortcut.
+
+## Prompts grey while the shortcut list is up (2026-12-03; menu.c menu_prompt_dim, style.c; `ShortcutDimsPrompts`)
+Asked for: while the list is shown (L1), the prompts that triangle (or confirm, counters) answers look unavailable -
+plate darker, name grey.  Input unchanged: the list takes the face buttons as before.  The context prompt (plate type
+5, layout 7, name node 0) after the plate update; the offer (style.c, layout 7 / finisher layout 9, name node 0) in
+style_frame, its timer bar's tint scaled too.  The plate: L2D_SetColor at ShortcutPromptDim (50%); the name: raw node
+colour ShortcutDimText divided by that level (it is multiplied by the layout's colour), so it ends at 404040.  Put
+back once (ffffffff / ff808080) on the first frame without the list.  The game's plate update (204880) never sets a
+plate's layout colour itself.  Test in t_shortcut (the colours); the look to be checked in game.
+
+## Held buttons go on under the shortcut list (2026-12-05; shortcut.c pad_frame, g_face_pass)
+Reported: gliding (circle held), L1 brought the list up and the glide ended.  The list took all face buttons (and the
+d-pad with two sets) from every pad word and from this frame's history entry, held ones too: to the game, let go.
+The game's checks all read the held / edge / repeat words or the 8-entry history (1400ecca0 .. ecd90; 8f64958 held,
+8f64978 edge, index 8f64954), and "pressed" = held now, not in last frame's entry.  Now a button down the frame
+before the list comes up (and not still blocked from an earlier showing) is left the game's while it stays down:
+not hidden, not wiped from the history, so the game sees it held on - no press, no let-go - and only its repeat is
+taken.  Let go, it leaves the set (pressed again with the list up: the list's).  When the list goes such a button is
+not blocked (it never was hidden); one pressed while the list was up is, as before.  It does not count against an L1
+tap.  A button pressed in the same frame as L1 is a press: the list's.  Tests in t_shortcut.
+
+## Offer time in figures (2026-12-05; style.c style_frame, mp.c hud_timer_digits, `[Style] OfferTime`)
+Asked for: besides the bar, the offer's time left as seconds and tenths (16"0) at the right end of the plate, in the
+menus' munny / play-time digits.  First try (text in a second instance of the plate layout, its plate node hidden):
+the game's text font, and the text lost its place (top left of the screen) - replaced.
+The digits: num_01.l2d (arc/pc/p00common.arc; the battle HUD keeps it loaded, file 10f9ec68 / block 10f9ec6c,
+"num_01:0"; the menus have the same art in menu/num_02.l2d).  Layouts (1-based): 1 num_00 (the big digits), 2 nextlv,
+3 getmunny, 4 time (MM'SS"CC: node 1 the plate "time_count", digit pairs 0xc..0x11 with children 2..7, ticks id 0).
+Sequences / sprite groups (1401a6ca0 = a group's texel rectangles): 0x32 the munny / time digits, one object per
+digit 0..9, 30 x 20 texels drawn 15 x 10 (texels: 0 (36,98), 1..4 (4/36/68/100, 58), 5..8 (.., 78), 9 (4,98)); 0x38
+the tick (130,58 8 x 10 -> 4 x 5); 0x39 the time plate (object 1 eight quads, 2..7 more); 0xa / 0x14 the big and small
+digits with a black copy at +1,+1 (col 80000000).  The game's own counters (2078a8, 2094b0) clone node sprites and
+write a digit's texels into them.
+Here: one instance of sequence 0x39, held, every object private and emptied; object 1's eight quads rewritten each
+frame as mp.c's timer bar does (4 sprite units a screen unit, root_scale): tens, units, tenths (black copy one unit
+down-right, then the digit) and the two ticks, spaced as the time layout (13 apart, ticks +14 / +17 after the units,
+tenths +21): 49 x 10 at size 1.  OfferTimeX / Y = right end / middle from the plate's place (98 / 8.5), OfferTimeSize
+0.6.  Leading 0 left out; capped at 99.  In game (first look): the digits came out dark - the texture's digits are grey 128 (US_p00common_arc7.png, num_01's sheet at 2x) and the black copy seemed to lie over them (read from the screenshot: the earlier quad of a sprite drawn over the later one); now the digit first, white (vertex ff = grey doubled), the copy after; and further right (OfferTimeX 112).  Dimmed with the plate (vertex colour) while the shortcut list is up.  Test
+t_offertime on the real num_01.l2d (BBS_NUM_L2D).  The look and the place to be checked in game.
+2026-12-06: nudged left (OfferTimeX 106).  Why the digits are black (research, not changed yet): the canvas, object 1
+of sequence 0x39, has a colour key of its own (channel 10, 80000000 = black) that multiplies every quad drawn in it;
+the root has scale keys 0.85 (so root_scale leaves it and the size is the pixel-grid one).  The game's own time
+digits: 0x3b (front) colour key fff0f0f0, 0x3a (the copy behind) ff000000, blend 0; 0x32 / 0x38 objects no colour key,
+blend 1.  In the game's two-quad digits (0xa) the black copy is the first quad, so the first quad is drawn under:
+the first build's order was right, the swap put the copy over the digit.
+2026-12-06 (fix): object 1 gets a record of its own whose colour key is fff0f0f0 (mp.c dg_tint, as root_scale for a
+root); vertex colours back to neutral 80 (dim only); the black copy first again; the size divided by the root's 0.85
+(dg_root_scale) so OfferTimeSize is the real size - the figures 1/0.85 bigger than the build before and their right
+end ~4.4 units further right at the same OfferTimeX, so OfferTimeX 102 keeps them where 106 had them.  Test checks
+the key.
+2026-12-06: shifted right again (OfferTimeX 107).
+2026-12-06: OfferTimeWidth 0.85 / OfferTimeHeight 1.15 (mp.c hud_timer_digits_shape): across and up factors on top of the size; the black copy stays one unit down-right.
+2026-12-06: OfferTimeWidth 0.8, OfferTimeHeight 1.35, OfferTimeX 104 (the 7 off the plate's arrow).
+
+## Crash log names the module (2026-12-06; main.c veh)
+A crash on the way to the title screen (after a save): c00000fd stack overflow at 7ffc28d68bc0, a stack probe ~1 MB
+deep (rax = probe address), outside the game - the log gave only offsets from the exe.  The handler now also logs
+the module the fault is in and its offset ("in module X +off"), and the first 16 words on the stack that point into
+other modules ("stack in other modules: X+off ...").
+
+## Title-screen crash: more logging (2026-12-06)
+Owner: it happens only when going to the title screen while a Command Style or finisher offer is up; 1.12 does it
+too (not new in 1.13; the 1.12 run logged no exception at all).  1.13's log: c00000fd in clr.dll +5f8bc0 (a stack
+probe ~1 MB deep), a pointer to style.c's g_time on the stack.  Added (debug channel on = bbskh2_debug.txt present):
+- (taken back at the owner's request: the texture guard stays on only when the ini says TextureGuard=1, as in the
+  release - not with the debug channel;)
+- every other exception (first 40) is noted with its module, offset and thread - a C++ throw (e06d7363), a .NET
+  exception (e0434352), a fail-fast (c0000409) or heap corruption (c0000374) with the offer's state;
+- the player gauge's destructor (the HUD torn down) logs the mod's handles; style_shutdown logs the offer's state when
+  anything of it was alive, and now also forgets the command objects (g_cmd / g_fin_cmd);
+- the crash report logs the offer's state, the guard's counts and the thread.
+Run with TextureGuard=1 (log kept as bbs_kh2_dev/crash_title_guard_20261206_log.txt): the guard caught nothing (0 put
+back, 0 not drawn).  The HUD teardown with the offer up: plate 84, bar 85, time 86 alive; the crash came inside
+style_shutdown after the plate's destroy (plate already 0) and before the time's / bar's were cleared, i.e. in
+destroying the offer's standalone sequences (in 1.12: the timer bar).  No other exception was logged first: clr.dll's
+own vectored handler (registered later, also "first") runs before ours, and it is the one that overflowed.  Now
+(debug): the filter is registered first again when the HUD is torn down (veh_first), and style_shutdown notes each
+destroy before and after with the instance's controller, data handle, file state and control (l2d_note).
+**Found and fixed** (log crash_title_steps_20261206_log.txt, the filter first in line): access violation at rva
+1a60ed, in 1401a60e0 (an instance's control) with the instance manager [8f87fe0] = 0: on the way to the title
+screen the game shuts its 2D system down before the player gauge's destructor runs.  style_shutdown asked the
+offer's timer bar / digits whether they were alive (1a60e0) -> fault; clr.dll's handler then overflowed.  Only with
+an offer up (otherwise those handles are 0 and nothing is asked); 1.12 the same (its timer bar).  The game's destroy
+(1a57f0) tests the manager; 1a60e0 does not.  Fix: guard.c l2d_control(h) = 8 (dead) when there is no manager, used
+for every control / alive test of the mod (menu.c, style.c, sccamp.c L2D_GetControl / L2D_Alive, mp.c MP bar and
+both offer timers, status.c).  Test in t_offertime: manager 0, the time and bar forgotten without a fault.  Kept in
+1.13 only (owner: not for a 1.12 hotfix).
+
+## Offer plate drain (2026-12-06; style.c shell_take / shell_cut, `drain`)
+Asked for: no separate timer bar; the offer's plate itself drains like a loading bar - the shape stays, the emptied
+part solid black, a hard edge, from the arrow end toward the button; only the text (name, button icon) is never
+touched; the digits stay; taken = full again for the game's flash; with the shortcut list up the drain still shows
+(the coloured part dimmed, the black part black); the finisher plate the same.  Revert point: branch
+1.13-before-offer-drain (762b0d3).
+Offline (bc01_00.l2d on the game's 2D runtime): the plates' shell is drawn from one sheet area, u 176..246 v 48..86
+(US_p00common_arc5.png at 2x), 5 quads 5..127 x 0..19 (cap, joins, one stretched texel column 32..109, arrow tip
+109..127; a variant from 15 without the cap), coloured by vertex colours TL TR BL BR (style 800064ff -> 800000ff,
+finisher 80ffff00 -> 80ff0000); seq 0x197's objects 2, 3, 4, 12 carry it (outlines: sprites 40 / 41, sparkles 18 / 42,
+the old circle sprite 12 - empty in the HD sheet: the button is the plate node's text).  Name (node 0) and button
+are text: a sprite cut leaves them.
+Build: every object of the plate node (0x5a / 1) cloned; each shell quad's original kept; every frame cut at
+b = 5 + 122 x (time left / total): left of b as is, right of it empty, across it x1 = b with u1 cropped and the
+right-hand colours taken at b.  A black copy (same layout, made first = drawn under at the same priority): shell
+quads 80000000, every other quad empty, removed when the offer is taken.  hud_timer_bar is no longer used by the
+offer (the MP code keeps it).  Test t_offerdrain (both kinds; BBS_PLATE_L2D).
+Note: with BBS_PLATE_L2D set, t_menu's eight row-colour checks fail - already on 762b0d3 (PlatesSolid's alpha ff;
+those checks expect the game's alpha and had not been run with the file since).
+In game (first look): a jumble under the start of the name - the black copy's own placeholder text (the layout's default); its name and button texts are now set empty.
+
+## An item's style restarts the offer's time (2026-12-07; style.c style_decide)
+Reported: an ice cream gave a style while an offer was up and the new offer kept the old one's time.  The time was set
+only when an offer started; a change of the candidate (cmd+0x190) while it was up only changed the name - on purpose,
+the game re-picks the candidate during a fight (log: Rhythm Mixer -> Bladecharge -> Sky Climber -> Rhythm Mixer within
+5 s; Ghost Drive offered at 738109, Frozen Fortune at 741453 with no new offer, taken at 743484).  Now the player's
+state is watched (0x12 = item): a candidate change within 60 ticks of the item state restarts the time; any other
+change keeps it.  Test in t_style.
+2026-12-07: OfferTimeHeight 1.55 (taller).
+2026-12-07: OfferTimeWidth 0.72 (10% narrower; 0.64 was tried and undone).
+2026-12-07: the tenths smaller (OfferTimeTenths 0.7, same bottom line; the figures' width 34 + 15 x it) and the figures further right (OfferTimeX 110) so the tenths sit in the plate's arrow.
+2026-12-07: tenths centred on the seconds' middle (not the bottom line); OfferTimeX 107.
+2026-12-07: OfferTimeWidth 0.684 (5% narrower), OfferTimeTenths 0.665 (5% smaller).
+2026-12-07: offer time figures red under OfferTimeRed seconds (2; ABGR 80181880 at full level, dims with the level; the black copy stays black).
+
+## Combat menu glow on unusable entries (2026-12-07; menu.c menu_frame)
+Reported: Skills / Items / D-Link under the cursor but unusable (red name) had no glow. The mod's own rule: cursor_body
+mode 1 (frame only) and the field glow only when usable. Now the entry under the cursor gets the glow either way
+(cursor_body mode 2; row_fill). Offline (bc01_00, field body seq 0xb): control 4 (unusable) has the same 7 objects as
+control 3, but object 6 (sprite 2) keys 00c0ff instead of 000000, so a second rule {2, 00c0ff -> 005ff0}.
+
+## Magic revenge 1.0 a hit (2026-12-07; revenge.lua RV.weight.magic)
+Asked for: magic adds 1 a hit instead of 1.5 (the cast cap stays 4.0, window 90 frames). Factory_revenge.lub
+regenerated (genrevenge.py; Lua 5.1.1 patched as above, rebuilt in the scratchpad; the original Factory.lub taken
+from the first nested function of the existing build, --check identical before the change) and spliced into
+src/bundle_gen.h's rv_factory alone (genbundle.py also needs the Combo Flow exe). test/revenge/extra.lua expectations
+-0.5; not run here (needs the game's .lub set).
+
+## Magic revenge: no cap per cast (2026-12-07; revenge.lua plainValue)
+Asked for. The shared 1.5 s window (magicWin 90) let any string of spells with a hit at least every 1.5 s count as one
+cast of at most 4.0 (magicCast): magic alone never reached a boss's limit (7..9) - an endless stagger. Now every
+magic hit adds RV.weight.magic (1.0); magicCast / magicWin and the state's magT / magSum removed. Nothing else in
+hitValue changed: styles, finishers, shotlock, launch, CommandRevenge caps as they were. Lub regenerated and
+spliced as above.
+
+## Boss limits without variation (2026-12-07; revenge.lua RV.vary)
+Asked for: no re-roll of the limit after a break-out. RV.vary 1.0 -> 0 (no boss sets its own vary): rollLimit gives
+the boss's limit every time. It still draws its random number, so the dice the boss scripts see are unchanged.
+
+## Quickload speeds the MP charge (2026-12-07; mp.c quickload_on, charge_speed; `[MP] QuickloadBonus`)
+Quickload (0x1a6, Ventus's Snow White and others) is a D-Link ability. The D-Link's abilities are not in the player's
+slot counts (221900: ids 0x1c4.. fill +0x4a4.. by 2218b0; 0x1a6's slot 1 there is ability 0x1c4's) but bits at
+[150f9eec0] = (285550)+0x10, bit = slot (command table +7, 1 for Quickload); 236390 tests one. Written by 2392d0
+(cmd: the chosen D-Link +0x188, its learned abilities by +0x19b bits 1 / 2 from table 818650; called when a link
+starts, 2382b7) and 239400 (from player +0x354, 28656f / 2865d2 / 28a822). Only reader of the Quickload bit: the reload
+factor 235140 (reload time x0.67, [647c04]) - dead under the MP system. No description: CT00100 has no text at
+0x32003d + id for any D-Link ability (0x199..0x1b3), so the text stays.
+Now: the MP charge speed is 1 + MPHasteBonus x copies + QuickloadBonus (0.5, asked for: added, not multiplied) while
+the bit is set AND a link runs (cmd +0x64 bit 0x80; asked for: the bonus ends with the link, mid charge too - the
+bit may outlive the link, refilled from player +0x354). Debug log "mp: Quickload on/off". t_haste.
+
+## D-Link Haste 1.5 (2026-12-07; speed.c, `[Speed] DLinkHaste`)
+Haste (0x1a7, D-Link ability bit 2 at [150f9eec0]) sets the player's speed factor pl+0x1a8 (21de30) to 2.0 in the
+player setup 21e490 [21e7d7..21e7fc: movss xmm1, [6ec4e8]]; the user: it stays the whole link. [6ec4e8] = 2.0 is
+shared (100+ readers), so only that load's displacement is pointed at a near_alloc float (asked for: 1.5). Also
+read with the Haste bit: 229191 / 2291ed (xmm7 = [6ec450] 1.0) - not touched. Set even with [Speed] Enabled=0. The
+speed module's own factors still only act while pl+0x1a8 is 1.0 (unchanged). t_speed checks the pointer.
+
+## Shorter plates, step 3: the offer plate at 75 % height (2026-12-10; guard.c l2d_height, style.c; `[Style] PlateHeight`)
+Revert point: branch 1.13-before-plate-height (d7d4732). Plan doc: "Shorter offer plates: step plan".
+An instance's controller (CD2LayCtrl, vtable 6418b8) keeps a 3 x 3 matrix at +0x20 (identity by 4d06c0); the resize
+1401a7730 -> vcall +0x70 (1a3a90) writes the scale into +0x20 (width) and +0x30 (height), applies the rotation +0x58
+(1a3440; angle 0 = a copy), stores +0x4c and recomputes +0x44 / +0x48 from the parent (+0x88 +0xc / +0xe) x scale +
++0x50 / +0x54 - so SetPos (1a3a00: +0x44 / +0x48 when stand-alone) goes after it. Attached controllers (+0x68)
+only store +0x4c. l2d_height(h, s): resize 1, then +0x30 = s. Every piece of the plate (body, outline, sparkles,
+the accept flash) is drawn through it; text keeps its size. Offline (bc01_00, layout 7 / 9): the context prompt is
+layout 7 with node 0x5a on sequence 0x19d, body pieces y 0..19 like the offer's. Applied every frame to the offer
+plate and its black copy; positions unchanged (step 5 moves them). t_offerdrain checks the matrix.
+2026-12-10: PlateHeight 0.80 (asked for, after 0.75 looked good).
+Text keeps its place under l2d_height (the plate shrinks towards its top): style.c text_raise lifts the name (node 0)
+and the button picture (node 0x5a / 1) by round((1 - PlateHeight) x 19 x 0.88 / 2) + `OfferTextY` (2 at 0.80)
+through the text's signed y offset +0x2b5 (140125200 writes +0x2b4 / +0x2b5 and marks the text changed; the
+text object by 1401a66c0), once when the plate is made. Not testable offline (no text objects without the fonts);
+debug log "plate text node .. raised".
+2026-12-10: OfferTextY 1 built in (asked for: one unit higher, name and button): 3 in all at 0.80.
+2026-12-13: correction - OfferTextY -1 built in: the texts 1 above the layout's place in all at 0.80 (asked for).
+2026-12-13: the name (node 0) alone 1 unit right (OfferNameX 1, the text's x offset +0x2b4; asked for).
+
+## Shorter plates, step 4: the context prompt (2026-12-13; menu.c type 5, style.c prompt_fit)
+The game's context prompt plate (type 5 at cmd+0x298; layout 7, node 0x5a on sequence 0x19d) gets the same
+l2d_height(PlateHeight) every frame, before its SetPos, and its name (node 0) and button picture (node 0x5a) the
+offer's shifts (OfferTextY on top of the height's own, OfferNameX for the name). The game makes a plate per prompt
+and may reuse handles, so prompt_fit writes absolute places: the layout's own offsets (taken at the first prompt,
+unchanged by then) + the shifts, only when they differ. Positions unchanged (step 5).
+2026-12-13: the context prompt's name is not moved right (asked for: OfferNameX for offers only); raised as before.
+
+## Shorter plates, step 5: the spots (2026-12-13; menu.c offer_y / context_y)
+Asked for: the lower plate close to the window, no gap between the two. The plates shrink towards their top, so the
+lower one (an offer, or a prompt alone) goes down by (1 - PlateHeight) x 19 x 0.88 (3.34 at 0.80): its bottom edge
+where a full prompt's was. A prompt with an offer sits PromptAboveOffer x PlateHeight (12.8) above it (the same
+slight overlap as before). The offer's old -3 (its timer bar's room) dropped. The style / D-Link raise (8) as before.
+At PromptY 160: lower plate 163.34, prompt over an offer 150.54.
+2026-12-13: PromptY 159 and HeaderShift -5.5 (asked for: the plates and the Commands / Style / D-Link window 1 up; also set in the user's ini, backup bbskh2.ini.before_prompt159_20261213).
+
+## Command Style timer (2026-12-16; style.c style_timer_tick, menu.c cmd_update_hook; `[Style] StyleTime`)
+Asked for: a style lasts 25 s, restarted by each new style; out = back to the normal style (not level 1), the offers
+gone; paused during a finisher; forced styles alone. The game ends a style itself in 140232c10 (called at 2367ef
+when the shown gauge +0x138 is 0 with +0x64 bit 0x10): finisher dropped (bit 0x20000 + 206400), 2371d0(cmd, 0),
+1ce5b0(+0x190, 0x151), 237f20(cmd, 4), +0x160..0x178 cleared, +0x64 &= ~0x100. Run from cmd_update_hook before the
+game's update (same context). D-Links end by +0x358 (219e20) at 2366c0 - not touched. Timer key = +0x188 (style) |
+level << 16; dt = cmd+0x20 (0 in the pause); finisher playing = +0x60 & 0xc000; forced = +0x60 & 0x40000; linked =
++0x64 & 0x80. Needs the menu module (its cmd vtable hook). Bar: hud_timer_bar (the old offer bar, orange 8020a0ff,
+2.6 high) at (16.5, 193.5), 84 wide: the gap between the gauge window (layout 5 frame, spr 33 y -1..22 at 0.88) and
+the Attack row (198), placed from the user's screenshot. t_style.
+2026-12-16: the finisher pause taken out (asked for: it paused in ordinary combos too - cmd+0x60 0xc000 is not only a finisher).
+2026-12-16: the style timer starts when the new style is recorded (+0x188, ~1.1 s after the level goes up; the log showed two starts and a refill). Asked for: option 1.
+2026-12-16: StyleBarY 196.5 (asked for: lower, into the gap; from the screenshot ~3 units).
+2026-12-16: the menu rows 1 down (AttackY 199, MagicY 214, ItemY 229, LinkY 244; asked for; also in the user's ini, backup bbskh2.ini.before_rows_down_20261216).
+2026-12-16: StyleBarX 19.5 (asked for: a little right).
+2026-12-17: StyleBarX 20 (right end in line with the menu rows), StyleBarY 197 (centred between the style window and the Attack row); asked for.
+2026-12-17: StyleBarX 17, StyleBarY 196.75 (asked for).
+2026-12-17: the style timer pauses while the player is in state 0x14 (the log: only the finisher, from 'fired' to its end; a time-out half a second into a finisher had left its second part with level 0 and no hit windows). Asked for.
+2026-12-17: StyleTime 20 (asked for).
+2026-12-17: StyleTime 22 (asked for).
+2026-12-17: StyleTime back to 25 (asked for).
+2026-12-18: Quickload (0x1a6) shown with MP Haste's name ("SP Haste"; text only, the name - no D-Link ability has a description). Asked for.

@@ -1554,13 +1554,13 @@ do
   for i = 1, 4 do hit(h) end
   check(math.abs(st.rv - 1.5) < 1e-6, "style: next step, 4 hits: +1 once (" .. st.rv .. ")")
   cur.tok = 3; hit(h); hit(h, nil, COMMAND_CATEGORY_MACIG)
-  check(math.abs(st.rv - 4.0) < 1e-6, "style: a third step +1, a spell between counts as magic, 1.5 (" .. st.rv .. ")")
+  check(math.abs(st.rv - 3.5) < 1e-6, "style: a third step +1, a spell between counts as magic, 1.0 (" .. st.rv .. ")")
   cur.v, cur.tok = 3000, 4
   for i = 1, 30 do hit(h, nil, COMMAND_CATEGORY_FINISH) end
-  check(math.abs(st.rv - 7.0) < 1e-6, "style: a finisher with 30 hits: 3 once (" .. st.rv .. ")")
+  check(math.abs(st.rv - 6.5) < 1e-6, "style: a finisher with 30 hits: 3 once (" .. st.rv .. ")")
   cur.v, cur.tok = -1, 0
   hit(h); hit(h)
-  check(math.abs(st.rv - 9.0) < 1e-6, "no style: each hit 1 again (" .. st.rv .. ")")
+  check(math.abs(st.rv - 8.5) < 1e-6, "no style: each hit 1 again (" .. st.rv .. ")")
   rawset(_G, "BBS_StyleHit", nil)
 end
 -- Capped commands (BBS_CmdHit): one use adds each hit's value up to the command's total, the rest 0

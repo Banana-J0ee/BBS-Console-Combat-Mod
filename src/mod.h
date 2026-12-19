@@ -11,6 +11,10 @@ int   mp_fx(int id);                 /* Focus Exchange: this command costs Focus
 int   mp_fx_any(u8 *cmd);            /* ... and the deck has such a command (usable in an MP charge) */
 u32   mp_cmd_starts(void);           /* how many actions the player has started (the game's 21f9b0) */
 void  hud_timer_bar(int *ph, float left, float top, float w, float hgt, float frac, u32 fill, int prio, int show);
+void  hud_timer_digits(int *ph, float right, float cy, float scale, int tenths, float level, int prio, int show);   /* seconds and tenths in the menus' figures */
+void  hud_timer_digits_shape(float wx, float hy);   /* ... their width and height factors */
+void  hud_timer_digits_tenths(float ts);
+void  hud_timer_digits_red(int tenths);              /* ... red below this many tenths (0 = never) */            /* ... the tenths' size against the seconds' */
 /* bundle.c */
 int  bundle_check(void);
 void bundle_apply(void);
@@ -83,6 +87,15 @@ void style_apply(void);
 void style_frame(u8 *cmd, int hud, float x, float y);    /* x, y: where a prompt plate goes (above the gauge window) */
 int  style_prompt_active(void);
 int  style_prompt_shown(void);
+void style_report(const char *when);   /* the offer's state into the log */
+void veh_first(void);                  /* the crash filter first in line again (main.c) */
+void l2d_note(const char *what, int h);
+void  style_timer_tick(u8 *cmd);         /* the Command Style timer (style.c), from the command update */
+float plate_height(void);              /* the offer / prompt plates' height (style.c, PlateHeight) */
+void prompt_fit(int h);                /* the context prompt's texts placed like the offer's (style.c) */
+int  l2d_height(int h, float sy);        /* height-only resize of a stand-alone instance (guard.c) */
+int  l2d_control(int h);                /* an instance's control, 8 = dead; safe with the 2D system gone (guard.c) */  /* debug: an instance's controller, control, data handle (guard.c) */
+int  menu_prompt_dim(u32 *lay, u32 *txt, float *lvl);   /* the shortcut list up: colours for a prompt that cannot be answered now */
 
 /* guard.c: 2D nodes whose texture is gone are not drawn with it (and the log says which) */
 int  worldmap_check(void);              /* worldmap.c */
