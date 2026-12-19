@@ -1949,3 +1949,4 @@ the Attack row (198), placed from the user's screenshot. t_style.
 2026-12-17: StyleTime 20 (asked for).
 2026-12-17: StyleTime 22 (asked for).
 2026-12-17: StyleTime back to 25 (asked for).
+2026-12-18: Quickload (0x1a6) shown with MP Haste's name ("SP Haste"; text only, the name - no D-Link ability has a description). Asked for.

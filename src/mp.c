@@ -1446,17 +1446,21 @@ static int can_write(const char *p, size_t n) {
 }
 static void haste_texts(u8 *self) {
     /* the game's English texts, and what they become */
-    const struct { u32 id; const char *name, *help; int on, name_set, help_set; const char *new_name, *new_help; } ab[3] = {
+    const struct { u32 id; const char *name, *help; int on, name_set, help_set; const char *new_name, *new_help; } ab[4] = {
         { AB_MAGIC_HASTE,  "Magic Haste",  "Shortens the reload time for all magic commands",
           c_haste_rename && c_haste_bonus > 0, c_haste_name_set, c_haste_help_set, c_haste_name, c_haste_help },
         { AB_ATTACK_HASTE, "Attack Haste", "Shortens the reload time for all attack commands",
           c_rage_rename && c_rage > 0, c_rage_name_set, c_rage_help_set, c_rage_name, c_rage_help },
         { AB_RELOAD_BOOST, "Reload Boost", "Shortens the reload time for all commands installed",
-          c_berserk_rename && c_berserk_pct > 0, c_berserk_name_set, c_berserk_help_set, c_berserk_name, c_berserk_help } };
+          c_berserk_rename && c_berserk_pct > 0, c_berserk_name_set, c_berserk_help_set, c_berserk_name, c_berserk_help },
+        /* the D-Link ability Quickload speeds the SP charge here as MP Haste does: named the same (name only - the game
+           has no description for D-Link abilities) */
+        { AB_QUICKLOAD,    "Quickload",    NULL,
+          c_haste_rename && c_quickload > 0, 0, 0, c_haste_name, NULL } };
     u32 first = *(u32*)(self + 0xb0);
     if (first != MSG_NAMES && first != DESC_MSG) return;
-    for (int i = 0; i < 3; i++) {
-        if (!ab[i].on) continue;
+    for (int i = 0; i < 4; i++) {
+        if (!ab[i].on || (first != MSG_NAMES && !ab[i].help)) continue;
         if (first == MSG_NAMES) {
             char *t = ctd_text(self, MSG_NAMES + ab[i].id);
             if (!t || !(ab[i].name_set || !strcmp(t, ab[i].name))) continue;
