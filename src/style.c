@@ -76,7 +76,7 @@ static float c_time_x = 107, c_time_y = 8.5f, c_time_scale = 0.6f;   /* ... its 
    counters and the "full" flag cleared - from the command update (menu.c cmd_update_hook, before the game's update),
    where the game runs it.  Our offers go with it.  The bar: hud_timer_bar (the old offer bar) in the gap between the
    gauge window and the Attack row. */
-static float c_style_time = 25;         /* seconds; 0 = no timer */
+static float c_style_time = 20;         /* seconds; 0 = no timer */
 static float c_sbar_x = 17.0f, c_sbar_y = 196.75f, c_sbar_w = 84, c_sbar_h = 2.6f;   /* the bar: left, top, size */
 static u32   c_sbar_col = 0x8020a0ff;   /* its fill (the old offer bar's orange) */
 static int   g_st_on;                   /* a style is being timed */
@@ -136,6 +136,7 @@ void style_timer_tick(u8 *cmd) {
     g_st_on = 0;
 }
 float *test_style_timer(void) { return &g_st_left; }
+float *test_style_time(void) { return &c_style_time; }
 int test_style_timer_on(void) { return g_st_on; }
 int style_prompt_shown(void) { return c_on && (g_active || g_fin || g_flash > 0); }     /* the offer's plate is on screen */
 
