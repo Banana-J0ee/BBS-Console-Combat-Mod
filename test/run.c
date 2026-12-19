@@ -1918,7 +1918,7 @@ static void t_style(void) {
         /* the Command Style timer: 25 s from each new style, paused by a finisher, out = the game's end of a style */
         { extern float *test_style_timer(void); extern int test_style_timer_on(void); extern void style_timer_tick(u8 *cmd);
           extern float *test_style_time(void);
-          CHECK(*test_style_time() == 20.0f, "StyleTime: 20 s built in (%g)", *test_style_time());
+          CHECK(*test_style_time() == 22.0f, "StyleTime: 22 s built in (%g)", *test_style_time());
           *test_style_time() = 25.0f;                     /* the counts below are for 25 s */
           float dt_keep = *(float*)(cmd + 0x20); *(float*)(cmd + 0x20) = 1.0f; *(int*)(cmd + 0x9c) = 0;
           *(int*)(cmd + 0x1a8) = 1; *(u16*)(cmd + 0x188) = 0x154; *(u16*)(cmd + 0x190) = 0x151; *(u32*)(cmd + 0x60) = 0; *(u32*)(cmd + 0x64) = 0x30;
@@ -1954,7 +1954,7 @@ static void t_style(void) {
           CHECK(!test_style_timer_on(), "a forced style: no timer");
           *(u32*)(cmd + 0x60) = 0; *(u32*)(cmd + 0x64) = 0xb0; style_timer_tick(cmd);
           CHECK(!test_style_timer_on(), "linked (D-Link): no timer");
-          *(u32*)(cmd + 0x64) = 0x30; *(int*)(cmd + 0x1a8) = 0; style_timer_tick(cmd); *(float*)(cmd + 0x20) = dt_keep; *test_style_time() = 20.0f; }
+          *(u32*)(cmd + 0x64) = 0x30; *(int*)(cmd + 0x1a8) = 0; style_timer_tick(cmd); *(float*)(cmd + 0x20) = dt_keep; *test_style_time() = 22.0f; }
       }
       }
     /* a Command Style starts in the air: the start (28a950) is told "on the ground"; finisher-type and other changes are not */
