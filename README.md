@@ -1,8 +1,8 @@
-# BBS KH2-Style
+# Console Combat
 
-A mod for **Kingdom Hearts Birth by Sleep Final Mix** (Steam, HD 1.5+2.5 ReMIX) that makes it play more like
-Kingdom Hearts II: a KH2 command menu, SP instead of command reloads, Command Styles as offers, faster pacing and
-a KH2-style camera.
+A mod for **Kingdom Hearts Birth by Sleep Final Mix** (Steam, HD 1.5+2.5 ReMIX) that brings the combat of the
+numbered Kingdom Hearts games to BBS: their command menu, SP instead of command reloads, Command Styles and
+finishers as offers instead of forced, revenge values on bosses, faster pacing and a better camera.
 
 It is a single DLL that the OpenKH mod loader starts with the game. It patches the game in memory only; no game
 file is changed, and removing the mod puts everything back.

@@ -1,6 +1,6 @@
-# BBS KH2-Style
+# Console Combat
 
-Makes *BBS*  play more like Kingdom Hearts II.
+Brings the combat of the numbered Kingdom Hearts games to *BBS*.
 One mod, installed with the OpenKH Mod Manager.
 
 ## What it changes
