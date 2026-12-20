@@ -1,0 +1,22 @@
+title: Console Combat
+description: >-
+  Brings the combat of the numbered Kingdom Hearts games to Birth by Sleep Final Mix: revenge values on
+  humanoid bosses, snappier combos that commands can slot into, the regular command menu (Attack / Magic /
+  Items / D-Link) with L1 shortcuts, SP as a resource instead of command reloads, Command Styles and finishers
+  you choose to take instead of having them forced on you, a 25-second style timer, and a better camera.
+  Steam version of HD 1.5+2.5 ReMIX. Needs the OpenKH mod loader (Panacea): this mod is a
+  DLL the mod loader starts with the game. Settings: bbskh2.ini.
+game: bbs
+assets:
+- name: dll/bbskh2.dll
+  method: copy
+  source:
+  - name: dll/bbskh2.dll
+- name: dll/bbskh2.ini
+  method: copy
+  source:
+  - name: dll/bbskh2.ini
+- name: dll/bbskh2_boss.ini
+  method: copy
+  source:
+  - name: dll/bbskh2_boss.ini

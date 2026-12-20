@@ -9,47 +9,53 @@ file is changed, and removing the mod puts everything back.
 
 ## What it changes
 
-- **Command menu**: Attack / Skills / Items / D-Link, as in KH2 (D-Link with the pink heart of the game's D-Link
-  gauge as its icon). Skills, Items and D-Link open a list of what is in
-  your deck, with a header and a colour of its own (Skills blue, Items green, D-Link the D-Link blue). The confirm
-  button or d-pad right opens a list; the jump button closes it. After a command is used the cursor is back on
-  Attack.
-- **SP instead of reloads**: commands cost SP, skill points (their old reload time, so Fire 10, Firaga 15 ...). At
-  0 SP the bar recharges (SP charge, 25 seconds). Magic Haste is now **SP Haste**: every copy installed makes the
-  charge 10 % faster. Attack Haste is now **SP Rage**: damage you take gives SP back. Reload Boost is now
-  **Berserker**: 5 % more damage dealt while the bar recharges. Cure takes all remaining SP. Ethers and Elixirs
-  restore SP (their descriptions say so), and with the Link Charge ability starting a D-Link refills the bar. The
-  strongest commands cost by their strength (Meteor, Firaga Burst, the long chains 50; Faith all remaining SP, like
-  the cures). KH2-style bar under the Focus
-  gauge; a command that would empty the bar has its name in yellow.
-- **Shortcuts**: hold L1 and the menu turns into four commands on the face buttons, as in KH2. There are two sets
-  of four: with the list up, the d-pad flips between them. Set them in the pause menu under *Command Decks >
-  Shortcuts* (square there switches between the two sets).
-- **Command Styles and finishers are offers**: a full gauge shows a prompt with a timer above the menu. Press the
-  style button (the game's old deck-command button) to take it; Attack stays Attack meanwhile. An offer you leave
-  alone never costs you the style you are in. A style taken in the air changes you there, without dropping you to
-  the ground first.
-- **Reaction prompts**: Talk, Open, Save and the like are answered with triangle and sit above the menu.
-- **Pace**: attacks, commands and items play 15 % faster (any single command can be given a speed of its own in
-  `[CommandSpeed]`); a tilted stick ends an action as soon as its last hit
-  is over; air combos work as in KH2 (each hit is a small hop with gravity on, instead of the game switching
-  gravity off); a ground attack only rises into the air for an enemy at least 1.1 m above you, as Sora's
-  does in KH2 (the game rises for nearly any enemy above your feet); after an aerial attack you fall instead of hanging; spells go off and unlock at KH2's times.
-- **SP orbs**: like KH2's MP orbs. A regular enemy that drops D-Link prizes when defeated also drops SP orbs - a one-in-two chance
-  for each D-Link prize (not bosses); each gives back 2 % of the SP bar, or moves an SP charge on by as much. They are KH2's blue bubbles, with KH2's
-  MP orb pickup sound.
-- **New abilities** (off until you equip them): **Focus Exchange** - physical commands (the red key icon) cost
-  Focus instead of SP, and need the full amount; **Link Charge** - starting a D-Link refills SP, but the link
-  drains twice as fast.
-- **Enemies**: the Unversed and Maleficent's goons wait about half as long between attacks.
-- **Camera**: KH2-style field and battle camera.
-- **Revenge values**: KH2's own system, rebuilt from its code and data. Humanoid bosses no longer roll dice to
-  escape on every hit: each hit builds a hidden value (hit 1, finisher 3, magic capped per cast, as in KH2's
-  attack data), the value drains at KH2's pace when you stop attacking, and at the boss's limit - re-rolled a
-  little each time - he breaks out with his own counter, guaranteed, with a short armour window so it cannot be
-  stuffed. Bosses that had no answer to an unbroken combo (Peter Pan, Zack, Hades, Maleficent, Captain Hook in
-  places) now have their own moves as one, and Peter Pan comes back at you after a combo instead of idling.
-  Large bosses are untouched.
+**Command menu and SP**
+- A command menu like the numbered titles' (Attack / Magic / Items / D-Link) replaces the scrolling deck.
+- Shortcuts: hold L1 to use deck commands with the face buttons. They're set in the camp menu and kept per save.
+- R2 switches lock-on targets, which leaves L1 free for shortcuts.
+- Commands cost SP instead of reloading. When the bar runs out, it recharges.
+- Your maximum SP grows with your number of deck slots and your level.
+- Cure spells use up all your remaining SP.
+- Ethers, Elixirs, save points and SP orbs dropped by enemies restore SP.
+
+**Command Styles and finishers**
+- Command Styles and finishers are offered instead of forced. Press the style button to take one, or ignore it and
+  keep attacking.
+- A Command Style lasts 25 seconds, with a timer bar showing how long is left.
+
+**Combat**
+- Attacks, commands and items have faster animations.
+- You can move out of attacks early, and you fall right away after aerial attacks.
+- Commands can be cancelled near the end of their animation, so you can chain them together smoothly.
+- Spells go off and recover at the same speed as in the numbered titles.
+- New combo system: a command replaces the next attack in your combo, so you can mix commands into your regular and
+  style combos.
+- Dodging, guarding or using an item ends your combo.
+
+**New abilities** (switch them on in the camp's Abilities menu)
+- **Combo Master**: your combo keeps going even when your attacks miss.
+- **Focus Exchange**: physical commands cost Focus instead of SP.
+- **Link Charge**: starting a D-Link fully restores your SP, but the D-Link gauge drains twice as fast.
+
+**Reworked abilities**
+- **SP Haste** (was Magic Haste): SP recharges faster.
+- **SP Rage** (was Attack Haste): taking damage restores some SP.
+- **Berserker** (was Reload Boost): you deal more damage while SP is recharging.
+- **Quickload** (D-Link ability): speeds up SP recharge while that D-Link is active.
+- **Haste** (D-Link ability): toned down from 2x speed to 1.5x.
+
+**Humanoid bosses**
+- Revenge values: bosses take your combo until a hidden value fills, then break out with a counter. They no longer
+  escape on a random chance with every hit. Large bosses are untouched.
+- More aggressive: less waiting and walking between attacks, and some attacks leave openings to punish.
+- Bosses later in the story have more HP. The Final Mix superbosses are unchanged.
+
+**Misc**
+- The minimum damage from EXP Zero is always applied on Critical.
+- Retrying after a Game Over refills your SP and your deck's item slots.
+- The camera sits further back and can tilt further up and down.
+- You fly freely on the world map instead of snapping onto routes.
+- Regular enemies attack more often.
 
 ## Requirements
 
@@ -60,7 +66,7 @@ file is changed, and removing the mod puts everything back.
 
 ## Install
 
-1. Download [`dist/BBS-KH2-Style.zip`](dist/BBS-KH2-Style.zip).
+1. Download [`dist/Console-Combat.zip`](dist/Console-Combat.zip).
 2. In the Mod Manager choose **Birth by Sleep** as the game.
 3. *Mods > Install a New Mod > Select and install Mod Archive*, pick the zip.
 4. Tick the mod, then *Mod Loader > Build and Run* (or *Build Only* and start the game yourself).
@@ -94,7 +100,7 @@ x86_64 mingw-w64 compiler:
 
 ```sh
 CC=/path/to/x86_64-w64-mingw32-clang ./build.sh   # -> out/dinput8.dll
-tools/package.sh                                  # -> dist/BBS-KH2-Style.zip
+tools/package.sh                                  # -> dist/Console-Combat.zip
 ```
 
 It only works with the game build it was written for: at start-up every place it patches is compared with the

@@ -753,7 +753,7 @@ field), cast_timing.md (KH2 vs BBS cast data; scripts in /home/claude/bbs/speed)
 * Handles cannot be mistaken for one another: a freed slot's id grows by 0x400 (l2d_api.md), so a stale handle of
   ours never names a newer game instance.
 
-## OpenKH Mod Manager package (modmanager/, tools/package.sh -> dist/BBS-KH2-Style.zip)
+## OpenKH Mod Manager package (modmanager/, tools/package.sh -> dist/Console-Combat.zip)
 - The package is the same DLL under the name dll/bbskh2.dll plus dll/bbskh2.ini, two `copy` assets in mod.yml.
   The Mod Manager copies them to <CompiledModPath = .../mod/bbs>/dll/, and Panacea (the mod loader, dbghelp.dll
   in the game folder) loads every DLL in <mod_path>/<game>/dll/ at start-up [OpenKh.Research.Panacea

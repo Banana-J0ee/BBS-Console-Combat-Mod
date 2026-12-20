@@ -1,10 +1,9 @@
-title: BBS KH2-Style
+title: Console Combat
 description: >-
-  Makes Birth by Sleep Final Mix play more like Kingdom Hearts II. A KH2-style command menu
-  (Attack / Skills / Item / Link) with an SP bar and SP charge instead of command reloads.
-  Command Styles and finishers as optional timed prompts instead of being forced, similar to KH3. Faster
-  actions with less ending lag, weight in the air; a KH2-style camera;
-  walk-out from finished attacks; and revenge values for the humanoid bosses.
+  Brings the combat of the numbered Kingdom Hearts games to Birth by Sleep Final Mix: revenge values on
+  humanoid bosses, snappier combos that commands can slot into, the regular command menu (Attack / Magic /
+  Items / D-Link) with L1 shortcuts, SP as a resource instead of command reloads, Command Styles and finishers
+  you choose to take instead of having them forced on you, a 25-second style timer, and a better camera.
   Steam version of HD 1.5+2.5 ReMIX. Needs the OpenKH mod loader (Panacea): this mod is a
   DLL the mod loader starts with the game. Settings: bbskh2.ini.
 game: bbs
