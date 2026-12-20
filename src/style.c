@@ -115,15 +115,24 @@ void style_timer_tick(u8 *cmd) {
     u16 id = *(u16*)(cmd + 0x188);
     float dt = *(float*)(cmd + 0x20);
     if (!(dt >= 0) || dt > 6) dt = 1;
-    if (lv <= 0 || (f60 & 0x40000) || (f64 & 0x80)) { g_st_on = 0; g_st_id = id; g_st_lv = 0; g_st_wait = 0; return; }
+    if (lv <= 0) { g_st_on = 0; g_st_id = id; g_st_lv = 0; g_st_wait = 0; return; }          /* no style */
+    /* Forced styles (+0x64 0x40000, as in style_decide) and linked D-Links (+0x64 0x80) are not timed.  (+0x60
+       0x40000 is no use: the log has it for a moment during some commands in a normal style, ids 101 and 10a.)
+       A style that comes in while one is set is recorded, so it is never timed; one set for a moment during a timed
+       style pauses it - the style and its level stay recorded, so nothing restarts afterwards. */
+    int skip = (f64 & 0x40000) || (f64 & 0x80);
+    (void)f60;
     /* A change takes two steps (seen in the log): the level goes up when the style is accepted, the new style
        (+0x188) is recorded ~1.1 s later, when the change has played.  The timer starts at the second: the style
        is in.  A level change whose style stays the same 3 s (none seen) starts it anyway. */
     if (id != g_st_id || (lv != g_st_lv && (g_st_wait += dt) > 180)) {
-        g_st_on = 1; g_st_id = id; g_st_lv = lv; g_st_wait = 0; g_st_left = c_style_time * 60.0f;
+        g_st_id = id; g_st_lv = lv; g_st_wait = 0;
+        if (skip) { g_st_on = 0; if (g_debug) LOG("style: style %x level %d is forced or linked - not timed", id, lv); return; }
+        g_st_on = 1; g_st_left = c_style_time * 60.0f;
         if (g_debug) LOG("style: timer starts, style %x level %d, %.0f s", id, lv, c_style_time);
     } else if (lv != g_st_lv) { g_st_on = 0; return; }           /* the change is playing: no timer, no bar */
-    if (!g_st_on) return;
+    else g_st_wait = 0;
+    if (!g_st_on || skip) return;
     /* A finisher plays out: paused while the player is in state 0x14 (the log: only the finisher, from "fired" to its
        end, both parts; style attacks are 0x10, items 0x12).  cmd+0x60 0xc000 is no use: set in combos too. */
     { u8 *m = G(u8*, 0x10f9ee40), *pl = m ? *(u8**)(m + 0x118) : NULL;

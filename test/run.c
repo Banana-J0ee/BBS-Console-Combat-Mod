@@ -1950,10 +1950,24 @@ static void t_style(void) {
           style_timer_tick(cmd);
           CHECK(*(int*)(cmd + 0x1a8) == 0 && !test_style_timer_on() && *(u16*)(cmd + 0x190) == 0x151 && !(*(u32*)(cmd + 0x64) & 0x100),
                 "time out: the game's end of a style - back to the normal style, not level 1 (level %d)", *(int*)(cmd + 0x1a8));
-          *(int*)(cmd + 0x1a8) = 1; *(u32*)(cmd + 0x60) = 0x40000; style_timer_tick(cmd);
-          CHECK(!test_style_timer_on(), "a forced style: no timer");
-          *(u32*)(cmd + 0x60) = 0; *(u32*)(cmd + 0x64) = 0xb0; style_timer_tick(cmd);
-          CHECK(!test_style_timer_on(), "linked (D-Link): no timer");
+          *(int*)(cmd + 0x1a8) = 1; *(u16*)(cmd + 0x188) = 0x155; *(u32*)(cmd + 0x64) = 0x40030; style_timer_tick(cmd);
+          CHECK(!test_style_timer_on(), "a forced style (+0x64 0x40000): no timer");
+          *(u32*)(cmd + 0x64) = 0x30; for (int i = 0; i < 300; i++) style_timer_tick(cmd);
+          CHECK(!test_style_timer_on(), "the forced style once the flag is gone: still not timed");
+          *(int*)(cmd + 0x1a8) = 0; style_timer_tick(cmd);
+          *(int*)(cmd + 0x1a8) = 1; *(u16*)(cmd + 0x188) = 0x154; for (int i = 0; i < 101; i++) style_timer_tick(cmd);
+          CHECK(test_style_timer_on() && *test_style_timer() == 1399.0f, "a new style: timed (%.0f)", *test_style_timer());
+          *(u32*)(cmd + 0x60) = 0x40000; for (int i = 0; i < 30; i++) style_timer_tick(cmd);
+          *(u32*)(cmd + 0x60) = 0; for (int i = 0; i < 300; i++) style_timer_tick(cmd);
+          CHECK(test_style_timer_on() && *test_style_timer() == 1069.0f,
+                "cmd+0x60 0x40000 for a moment (some commands, the log): the timer runs on, no restart (%.0f)", *test_style_timer());
+          *(u32*)(cmd + 0x64) = 0xb0; for (int i = 0; i < 20; i++) style_timer_tick(cmd);
+          CHECK(test_style_timer_on() && *test_style_timer() == 1069.0f, "linked for a moment: paused (%.0f)", *test_style_timer());
+          *(u32*)(cmd + 0x64) = 0x30; for (int i = 0; i < 300; i++) style_timer_tick(cmd);
+          CHECK(test_style_timer_on() && *test_style_timer() == 769.0f, "... then runs on, no restart (%.0f)", *test_style_timer());
+          *(int*)(cmd + 0x1a8) = 0; style_timer_tick(cmd);
+          *(int*)(cmd + 0x1a8) = 1; *(u16*)(cmd + 0x188) = 0x157; *(u32*)(cmd + 0x64) = 0xb0; style_timer_tick(cmd);
+          CHECK(!test_style_timer_on(), "a style taken while linked (D-Link): no timer");
           *(u32*)(cmd + 0x64) = 0x30; *(int*)(cmd + 0x1a8) = 0; style_timer_tick(cmd); *(float*)(cmd + 0x20) = dt_keep; *test_style_time() = 25.0f; }
       }
       }
