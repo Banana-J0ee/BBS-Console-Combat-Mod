@@ -979,7 +979,8 @@ field), cast_timing.md (KH2 vs BBS cast data; scripts in /home/claude/bbs/speed)
 * Default ramp: opening bosses 100 (but Wheel Master b10sb00 125 = 500 and its spindle arm b11sb00 120 = 300, 2026-12-21;
   the Mirage Arena's Wheel Master / arm / piece are b50vs00 / b51vs00 / b52vs00 with .epd files of their own; Symphony
   Master b01cd00 116.67 = 525 and its instruments b02cd00..b04cd00 125 = 250, not in the arena; the percent may have
-  decimals), early-mid 110, mid 120, late worlds and story finales 130, Final Episode 125.
+  decimals).  Each default entry also holds the story fight's .epd HP (all read from the game files on 2026-12-21);
+  a listed name loaded with any other value is left alone, early-mid 110, mid 120, late worlds and story finales 130, Final Episode 125.
   Not listed: superbosses (b01ex00 999, b12ex00 200 at x0.5/x0.25 taken, b81vs00 1000 at x0.5, b85vs00 1500),
   Dark Hide b02ex00 1650, Mirage Arena (b*vs00), Disney Town (b*dc00).
 * EXP Zero's minimum (`1400d2960`, called at 2d2510) has its boss row at 200..1500 HP; the wrapped call looks a

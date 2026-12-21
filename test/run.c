@@ -2835,7 +2835,7 @@ static void t_bosshp(void) {
     u8 stub[11] = { 0x48, 0xb8 }; u64 a = (u64)lvl; memcpy(stub + 2, &a, 8); stub[10] = 0xc3;
     u8 keep[11]; memcpy(keep, RVA(0x2cef40), 11); memcpy(RVA(0x2cef40), stub, 11);
     static const struct { const char *n; float hp; int want; } T[] = { { "b40ex00", 900, 1170 }, { "b52ex00", 1500, 1875 },
-        { "b10ex00", 550, 605 }, { "b10sb00", 400, 500 }, { "b11sb00", 250, 300 }, { "b12sb00", 250, 250 }, { "b01cd00", 450, 525 }, { "b02cd00", 200, 250 }, { "b04cd00", 200, 250 }, { "b12ex00", 200, 200 }, { "b81vs00", 1000, 1000 }, { "m01ex00", 30, 60 } };
+        { "b10ex00", 550, 605 }, { "b10sb00", 400, 500 }, { "b11sb00", 250, 300 }, { "b12sb00", 250, 250 }, { "b01cd00", 450, 525 }, { "b02cd00", 200, 250 }, { "b04cd00", 200, 250 }, { "b10sb00", 1400, 1400 } /* not the story HP: left alone */, { "b01he00", 700, 700 }, { "b12ex00", 200, 200 }, { "b81vs00", 1000, 1000 }, { "m01ex00", 30, 60 } };
     for (unsigned i = 0; i < sizeof T / sizeof *T; i++) {
         u8 *ent = calloc(1, 0x300), *epd = calloc(1, 0x100);
         memcpy(epd, "@EPD", 4); *(float*)(epd + 0xc) = T[i].hp;
