@@ -2826,7 +2826,7 @@ static void t_bosshp(void) {
     for (unsigned i = 0; i < 6; i++) CHECK(call_target(load[i]) != RVA(0x2d0700), ".epd load %x is hooked", load[i]);
     CHECK(call_target(0x2b7dfe) != RVA(0x2d2ec0), "HP reset is hooked");
     CHECK(call_target(0x2d2510) != RVA(0xd2960), "the damage floor call is hooked");
-    static const struct { const char *n; int pct; } P[] = { { "b10sb00", 125 }, { "b11sb00", 120 }, { "b12sb00", 100 }, { "b51vs00", 100 }, { "b10ex00", 110 }, { "b20ls00", 105 },
+    static const struct { const char *n; int pct; } P[] = { { "b10sb00", 125 }, { "b11sb00", 120 }, { "b12sb00", 100 }, { "b51vs00", 100 }, { "b01cd00", 117 }, { "b03cd00", 125 }, { "b05cd00", 100 }, { "b10ex00", 110 }, { "b20ls00", 105 },
         { "b40ex00", 130 }, { "b52ex00", 125 }, { "b12ex00", 100 }, { "b01ex00", 100 }, { "b81vs00", 100 },
         { "b85vs00", 100 }, { "b02ex00", 100 }, { "b80vs00", 100 }, { "m01ex00", 100 } };
     for (unsigned i = 0; i < sizeof P / sizeof *P; i++)
@@ -2835,7 +2835,7 @@ static void t_bosshp(void) {
     u8 stub[11] = { 0x48, 0xb8 }; u64 a = (u64)lvl; memcpy(stub + 2, &a, 8); stub[10] = 0xc3;
     u8 keep[11]; memcpy(keep, RVA(0x2cef40), 11); memcpy(RVA(0x2cef40), stub, 11);
     static const struct { const char *n; float hp; int want; } T[] = { { "b40ex00", 900, 1170 }, { "b52ex00", 1500, 1875 },
-        { "b10ex00", 550, 605 }, { "b10sb00", 400, 500 }, { "b11sb00", 250, 300 }, { "b12sb00", 250, 250 }, { "b12ex00", 200, 200 }, { "b81vs00", 1000, 1000 }, { "m01ex00", 30, 60 } };
+        { "b10ex00", 550, 605 }, { "b10sb00", 400, 500 }, { "b11sb00", 250, 300 }, { "b12sb00", 250, 250 }, { "b01cd00", 450, 525 }, { "b02cd00", 200, 250 }, { "b04cd00", 200, 250 }, { "b12ex00", 200, 200 }, { "b81vs00", 1000, 1000 }, { "m01ex00", 30, 60 } };
     for (unsigned i = 0; i < sizeof T / sizeof *T; i++) {
         u8 *ent = calloc(1, 0x300), *epd = calloc(1, 0x100);
         memcpy(epd, "@EPD", 4); *(float*)(epd + 0xc) = T[i].hp;
