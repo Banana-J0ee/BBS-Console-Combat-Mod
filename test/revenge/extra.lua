@@ -1585,5 +1585,27 @@ do
   check(math.abs(st.rv - r0 - 14.0) < 1e-6, "no capped command: each hit 1 again (" .. (st.rv - r0) .. ")")
   rawset(_G, "BBS_CmdHit", nil)
 end
+-- Symphony Master (2026-12-21): pace only - his Idling (RandomInRange(60, 120)) as a boss idle, the rest as it is,
+-- and no revenge values
+do
+  local log = {}
+  M.num["Entity.SetTimer"] = function(h, v) log[h] = v end
+  M.script("b01cd00")
+  local e, h = M.create("b01cd00")
+  rawset(e, "Update", function() end); rawset(e, "Debug", function() end)
+  check(BBS_REVENGE.ents.b01cd00 == nil, "Symphony Master: no revenge values")
+  M.num["Script.RandomInRange"] = function(a, b) return b end
+  pcall(e.GotoState, e, "Idling")
+  check(log[h] ~= nil and math.abs(log[h] - 48) < 0.01, "Symphony Master Idling: 120 -> 48 frames (" .. tostring(log[h]) .. ")")
+  M.num["Script.RandomInRange"] = function(a, b) return a end
+  pcall(e.GotoState, e, "Idling")
+  check(log[h] == 45, "Symphony Master Idling: 60 -> 45 frames, the floor (" .. tostring(log[h]) .. ")")
+  M.num["Script.RandomInRange"] = nil
+  log[h] = nil
+  pcall(e.GotoState, e, "Wait")
+  check(log[h] == 120, "Symphony Master Wait (after a move) keeps its 120 (" .. tostring(log[h]) .. ")")
+  pcall(e.GotoState, e, "OrchestraHit")
+  check(log[h] == 180, "Symphony Master Orchestra Hit keeps its 180 (" .. tostring(log[h]) .. ")")
+end
 io.write(fails == 0 and "ALL OK\n" or ("FAILED " .. fails .. "\n"))
 os.exit(fails == 0 and 0 or 1)

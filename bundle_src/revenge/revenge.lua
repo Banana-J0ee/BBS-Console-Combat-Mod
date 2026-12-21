@@ -156,6 +156,13 @@ for _, n in ipairs { "m01ex00", "m02ex00", "m03ex00", "m04ex00", "m05ex00", "m06
                      -- the Heartless
                      "m40ex00", "m41ex00", "m42ex00" } do RV.mobs[n] = true end
 local HEARTLESS = { m40ex00 = true, m41ex00 = true, m42ex00 = true }
+-- large bosses paced through the same hook, without revenge values (2026-12-21): only the states listed, scaled as
+-- the humanoid bosses' idles ([Bosses] Aggression, RV.aggr, floor RV.idleFloor).  Symphony Master: Idling sets
+-- RandomInRange(60, 120); his Wait after each move (120) and his attacks keep their timers.  Follows [Bosses],
+-- not [Mobs] Enabled.
+local PACE_ONLY = { b01cd00 = { Idling = "idle" } }
+for n in pairs(PACE_ONLY) do RV.mobs[n] = true end
+RV.paceOnly = PACE_ONLY
 -- their states that set a wait (read from all 33 scripts): what kind of wait each is
 local MOB_KIND = {
   Idling = "idle", Idling2 = "idle", InIdling = "idle", InIdlingNeedle = "idle", Rock_Idling = "idle",
@@ -1331,7 +1338,10 @@ RV.attach = attach
 
 -- a regular enemy: only its waits (see RV.mobWait above); the state it enters or runs decides what a SetTimer means
 local function attachMob(ent, name, handle)
-  if type(ent) ~= "table" or RV.mobOn < 0.5 or not installPace() then return end
+  if type(ent) ~= "table" then return end
+  if PACE_ONLY[name] == nil and RV.mobOn < 0.5 then return end
+  if PACE_ONLY[name] ~= nil and RV.aggr >= 1 then return end
+  if not installPace() then return end
   local st = rawget(ent, "__rvmob")
   if st == nil then
     st = { name = name }
@@ -1339,6 +1349,11 @@ local function attachMob(ent, name, handle)
     st.pace = function(h, v)
       local mh = rawget(ent, "myHandle")
       if mh ~= nil and mh ~= h then return v end
+      local po = PACE_ONLY[name]
+      if po ~= nil then
+        if po[st.state] == "idle" and type(v) == "number" then return paceIdle(v) end
+        return v
+      end
       local own = MOB_OWN[name]
       return mobValue((own ~= nil and own[st.state]) or MOB_KIND[st.state], v, name)
     end

@@ -1965,3 +1965,18 @@ the Attack row (198), placed from the user's screenshot. t_style.
   count from `GetFrameRate` are not touched.
 * Defaults: Symphony Master b01cd00 and its instruments b02cd00..b04cd00 x1.3 (asked for; revert point branch
   1.14-before-enemy-speed).  Test: in t_bosshp.
+
+## Symphony Master idle (revenge.lua PACE_ONLY; 2026-12-21)
+
+* Read from his script (b01cd00, decompiled on request): Idling sets RandomInRange(60, 120) frames, then plans a round
+  (instrument attacks one after another -> Orchestra Hit if all three live -> Spin or Baton Throw; under 40 % HP Jump /
+  Big Baton ...); every move ends in Wait (120 frames).  The instruments (b02cd00 trumpet, b03cd00 violin, b04cd00
+  drum) only orbit and act on his messages; their OnDamage returns 0 (always flinch), Damage -> Return -> Idling,
+  no counter; his plan ignores hits on them (only his own damage, or an instrument destroyed -> Hysteria, restarts).
+* PACE_ONLY = { b01cd00 = { Idling = "idle" } }: attached through attachMob (no revenge values), its Idling SetTimer
+  through paceIdle (RV.aggr, floor RV.idleFloor) -> 45..48 frames.  Follows [Bosses] (off when Aggression >= 1), not
+  [Mobs] Enabled.  Wait, Orchestra Hit and the attacks keep their timers.  Test: extra.lua.
+* The Lua toolchain was rebuilt (lua 5.1.1 per the notes above at /home/claude/bbs/tools/lua51/lua, the game's
+  Factory.lub at /home/claude/bbs/tools/game/Factory_orig.lub, the game's scripts for the tests at
+  /home/claude/bbs/rv/lub): genrevenge.py --check reproduced the committed Factory_revenge.lub byte for byte first.
+  src/bundle_gen.h's rv_factory is spliced from the new .lub (genbundle.py needs the Combo Flow exe).
