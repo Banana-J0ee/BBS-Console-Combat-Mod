@@ -1242,6 +1242,67 @@ static void MSABI tick_hook(u8 *pl) {
     FN(void, 0x23b3a0, u8*)(pl);
 }
 
+/* ---- [EnemySpeed] (2026-12-21): chosen enemies animate faster ----
+   Every object's update (the base update around 1d5fe8) advances its animation by its frame time (+0x20) times its
+   speed factor (+0x1a8, the one Haste / Slow / Stop write; SetMotionSpeed in the scripts):
+       1d60cd  mulss xmm6, [rdi+0x1a8] ; mov r8d, 1 ; mov rcx, rdx (= [rdi+0x78], the motion) ; movaps xmm1, xmm6
+       1d60e1  call efc10                (motion, step, 1)
+   The call is redirected through a stub that hands on rdi (the object; callee-saved, still the caller's) as a 4th
+   argument, and the step is multiplied for a listed enemy (its code at +0xf0).  A multiplier on top of the game's
+   factor: Slow / Stop on it still work.  Hit windows and triggers follow the animation.  Not changed: waits a
+   script counts itself and movement driven by velocity.  Defaults: Symphony Master and its three instruments 1.3. */
+#define ESPD_CALL 0x1d60e1
+#define ESPD_FN   0xefc10
+typedef struct { char name[8]; float f; } EnemySpeed;
+static const EnemySpeed k_espd[] = { { "b01cd00", 1.3f }, { "b02cd00", 1.3f }, { "b03cd00", 1.3f }, { "b04cd00", 1.3f } };
+static EnemySpeed g_espd[32];
+static int g_espd_n, c_espd = 1;
+static void espd_set(const char *name, float f) {
+    if (!name[0] || strlen(name) > 7) return;
+    if (!(f >= 0.25f)) f = 1.0f; if (f > 3.0f) f = 3.0f;
+    for (int i = 0; i < g_espd_n; i++) if (!strcmp(g_espd[i].name, name)) { g_espd[i].f = f; return; }
+    if (g_espd_n < (int)(sizeof g_espd / sizeof *g_espd)) { snprintf(g_espd[g_espd_n].name, 8, "%s", name); g_espd[g_espd_n++].f = f; }
+}
+static void espd_config(void) {
+    g_espd_n = 0;
+    for (unsigned i = 0; i < sizeof k_espd / sizeof *k_espd; i++) espd_set(k_espd[i].name, k_espd[i].f);
+    char b[32]; GetPrivateProfileStringA("EnemySpeed", "Enabled", "1", b, sizeof b, g_ini); c_espd = atoi(b);
+    static char sec[4096]; sec[0] = sec[1] = 0;
+    GetPrivateProfileSectionA("EnemySpeed", sec, sizeof sec, g_ini);
+    for (char *e = sec; *e; e += strlen(e) + 1) {
+        char k[32]; float v;
+        if (sscanf(e, " %31[^= ] = %f", k, &v) != 2) continue;
+        for (char *c = k; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 32;
+        if (k[0] != 'b' && k[0] != 'm') continue;                  /* bosses and enemies by code; not Enabled */
+        espd_set(k, v);
+    }
+}
+static float espd_factor(const u8 *obj) {
+    if (!c_espd || !obj) return 1.0f;
+    const char *n = (const char*)obj + 0xf0;
+    if (n[0] != 'b' && n[0] != 'm') return 1.0f;
+    for (int i = 0; i < g_espd_n; i++) if (!strncmp(n, g_espd[i].name, 8)) return g_espd[i].f;
+    return 1.0f;
+}
+static u64 MSABI espd_step(void *motion, float step, int flag, u8 *obj) {
+    float f = espd_factor(obj);
+    return FN(u64, ESPD_FN, void*, float, int)(motion, f != 1.0f ? step * f : step, flag);
+}
+float test_espd_factor(const u8 *obj) { return espd_factor(obj); }
+u64 test_espd_step(void *motion, float step, int flag, u8 *obj) { return espd_step(motion, step, flag, obj); }
+int test_espd_hooked(void) { return *(u8*)RVA(ESPD_CALL) == 0xE8 && (s64)*(s32*)RVA(ESPD_CALL + 1) != (s64)ESPD_FN - (ESPD_CALL + 5); }
+static void espd_install(void) {
+    espd_config();
+    if (!c_espd || !g_espd_n) return;
+    u8 *stub = near_alloc(24); if (!stub) return;
+    u8 *q = stub;
+    *q++ = 0x49; *q++ = 0x89; *q++ = 0xF9;                         /* mov r9, rdi   (the object) */
+    *q++ = 0x48; *q++ = 0xB8; void *t = (void*)espd_step; memcpy(q, &t, 8); q += 8;   /* mov rax, espd_step */
+    *q++ = 0xFF; *q++ = 0xE0;                                       /* jmp rax */
+    if (hook_call(ESPD_CALL, ESPD_FN, stub, "enemy animation speed"))
+        LOG("speed: enemy animation speed for %d enemies (%s x%.2f ...)", g_espd_n, g_espd[0].name, g_espd[0].f);
+}
+
 /* ---- install ---- */
 static float ini_f(const char *key, float def) {
     char b[64], d[64];
@@ -1293,6 +1354,7 @@ int speed_check(void) {
     /* The D-Link ability Haste (0x1a7): the player's setup 21e490 sets the speed factor (pl+0x1a8, 21de30) to 2.0 when
        the D-Link has it [21e7f1 movss xmm1, [6ec4e8]].  That 2.0 is a constant many others read, so only this load is
        pointed at a value of our own.  Independent of [Speed] Enabled. */
+    espd_install();                                                  /* [EnemySpeed], independent of [Speed] Enabled */
     c_dlink_haste = ini_f("DLinkHaste", c_dlink_haste);
     if (c_dlink_haste != 2.0f && c_dlink_haste > 0.0f) {
         if (c_dlink_haste > 4.0f) c_dlink_haste = 4.0f;

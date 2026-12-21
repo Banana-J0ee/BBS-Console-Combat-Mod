@@ -2869,6 +2869,16 @@ static void t_bosshp(void) {
         CHECK(d1 == 1 && d2 == 26 && d3 == 1, "damage floor: 1875 HP boss looked up as 1500 (%d -> %d), normal enemies untouched (%d)", d1, d2, d3);
     } else printf("  (floor part skipped: no table)\n");
     G(u8, 0x10fa0881) = diff;
+    /* [EnemySpeed]: the call at 1d60e1 goes through our stub; listed enemies x1.3, others 1 */
+    { extern float test_espd_factor(const u8 *obj); extern int test_espd_hooked(void);
+      CHECK(test_espd_hooked(), "enemy animation speed: the step call is hooked");
+      u8 *o = calloc(1, 0x300);
+      strcpy((char*)o + 0xf0, "b02cd00"); CHECK(test_espd_factor(o) == 1.3f, "instrument b02cd00: x1.3 (%g)", test_espd_factor(o));
+      strcpy((char*)o + 0xf0, "b01cd00"); CHECK(test_espd_factor(o) == 1.3f, "Symphony Master: x1.3 (%g)", test_espd_factor(o));
+      strcpy((char*)o + 0xf0, "b05cd00"); CHECK(test_espd_factor(o) == 1.0f, "b05cd00 not listed: x1 (%g)", test_espd_factor(o));
+      strcpy((char*)o + 0xf0, "b10sb00"); CHECK(test_espd_factor(o) == 1.0f, "Wheel Master: x1 (%g)", test_espd_factor(o));
+      memset(o + 0xf0, 0, 16); CHECK(test_espd_factor(o) == 1.0f, "no name (the player and the like): x1");
+      free(o); }
     printf("t_bosshp done\n");
 }
 static void t_special(void) {

@@ -1954,3 +1954,14 @@ the Attack row (198), placed from the user's screenshot. t_style.
 2026-12-17: StyleTime 22 (asked for).
 2026-12-17: StyleTime back to 25 (asked for).
 2026-12-18: Quickload (0x1a6) shown with MP Haste's name ("SP Haste"; text only, the name - no D-Link ability has a description). Asked for.
+
+## Enemy animation speed (speed.c espd_*, `[EnemySpeed]`; 2026-12-21)
+
+* Every object's base update advances its animation by its frame time (+0x20, what `GetFrameRate` returns) times its
+  speed factor (+0x1a8; `SetMotionSpeed` writes it, so do Haste / Slow / Stop): `1d60cd mulss xmm6, [rdi+0x1a8]`, then
+  `1d60e1 call efc10(motion = [rdi+0x78], step, 1)`.  That call is redirected through a near stub (`mov r9, rdi; mov
+  rax, espd_step; jmp rax`) so the object comes along as a 4th argument; a listed code at +0xf0 gets its step
+  multiplied.  Movement set by the scripts (`SetVelocity`, `SetMovementCoefficient` = [obj+0x80]+0x198) and timers they
+  count from `GetFrameRate` are not touched.
+* Defaults: Symphony Master b01cd00 and its instruments b02cd00..b04cd00 x1.3 (asked for; revert point branch
+  1.14-before-enemy-speed).  Test: in t_bosshp.
