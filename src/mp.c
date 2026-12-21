@@ -154,6 +154,9 @@ static int MSABI floor_ability_hook(u8 *player, u16 id) {
 #define FLOOR_BOSS_MAX 1500          /* the table's boss row ends there */
 typedef struct { char name[8]; s16 pct; } BossHp;
 static const BossHp k_boss_hp[] = {
+    /* opening: Wheel Master (Terra, Enchanted Dominion) 400 -> 500, its spindle arm 250 -> 300 (2026-12-21; the arm
+       b11sb00 is also the Mirage Arena Wheel Master's, b51vs00) */
+    { "b10sb00", 125 }, { "b11sb00", 120 },
     /* early-mid: x1.10 */
     { "b03sb00", 110 }, { "b10ex00", 110 }, { "b10ex01", 110 }, { "b32ex00", 110 },
     { "b01rg00", 110 }, { "b04rg00", 110 }, { "b05rg00", 110 }, { "b06rg00", 110 }, { "b07rg00", 110 }, { "b08rg00", 110 },

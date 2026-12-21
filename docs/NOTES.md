@@ -976,7 +976,8 @@ field), cast_timing.md (KH2 vs BBS cast data; scripts in /home/claude/bbs/speed)
   2d52d2 2d52f2) and `1402d2ec0(ent)` (.epd at `ent+0x250`; called at 2b7dfe).  The calls are wrapped: after the
   game's own write, a listed boss gets percent x the value - only when `+0x23a` still holds the .epd value, so
   nothing is scaled twice.  No boss script sets a max HP of its own (they only read GetHpMax).
-* Default ramp: opening bosses 100, early-mid 110, mid 120, late worlds and story finales 130, Final Episode 125.
+* Default ramp: opening bosses 100 (but Wheel Master b10sb00 125 = 500 and its spindle arm b11sb00 120 = 300, also
+  the arm of the Mirage Arena's Wheel Master b51vs00; 2026-12-21), early-mid 110, mid 120, late worlds and story finales 130, Final Episode 125.
   Not listed: superbosses (b01ex00 999, b12ex00 200 at x0.5/x0.25 taken, b81vs00 1000 at x0.5, b85vs00 1500),
   Dark Hide b02ex00 1650, Mirage Arena (b*vs00), Disney Town (b*dc00).
 * EXP Zero's minimum (`1400d2960`, called at 2d2510) has its boss row at 200..1500 HP; the wrapped call looks a
