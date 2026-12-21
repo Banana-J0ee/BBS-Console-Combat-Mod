@@ -1985,7 +1985,7 @@ the Attack row (198), placed from the user's screenshot. t_style.
 
 * Asked for after a fight where they never struck: hitting the instrument he sent cancels its Attack (OnDamage 0 ->
   Damage -> Return), its OnEndState sends MSG_ATTACK_END, he sends the next - a combo on each in turn, none hits.
-* cfg.b02cd00 / b03cd00 / b04cd00: limit 6, armorStates { Attack = true } (every attack armoured, sent by him or
+* cfg.b02cd00 / b03cd00 / b04cd00: limit 8 (6 at first), armorStates { Attack = true } (every attack armoured, sent by him or
   not), counter = their own Attack (from Idling / Return / Damage only), armour until back in Idling, pace = false,
   no opening.  A break-out's Attack also ends with MSG_ATTACK_END: if he is waiting on another instrument he sends
   the next one early (two can be out at once).  Tests: extra.lua.

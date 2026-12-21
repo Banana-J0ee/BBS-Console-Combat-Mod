@@ -1505,7 +1505,7 @@ cfg.b85vs00 = {
 -- b04cd00 drum): they orbit him and attack only when he sends MSG_ATTACK (Attack: drop to 1.5 m, fly at the player,
 -- strike, Return to the orbit); their OnDamage is a plain 0 (always flinch: Damage -> Return), so hitting the one he
 -- sent cancels its strike, its OnEndState tells him it is done and he sends the next - comboing them, none ever
--- struck.  Now: a revenge gauge of 6 each; their Attack is armoured for the whole move (sent by him or not); at the
+-- struck.  Now: a revenge gauge of 8 each (6 at first, 8 on request); their Attack is armoured for the whole move (sent by him or not); at the
 -- limit the instrument breaks out with its own Attack (a charge at the player), armoured until it is back in its
 -- orbit (Idling).  The Orchestra Hit keeps its own no-reaction.  Him: no revenge values (PACE_ONLY in revenge.lua).
 local function instrumentCounter(self)
@@ -1515,7 +1515,7 @@ local function instrumentCounter(self)
   self:GotoState("Attack")
   return 1
 end
-local instrument = { limit = 6, pace = false, opening = false, armorStates = { Attack = true },
+local instrument = { limit = 8, pace = false, opening = false, armorStates = { Attack = true },
                      counter = instrumentCounter, iframes = 45 }
 cfg.b02cd00 = instrument
 cfg.b03cd00 = instrument
