@@ -1596,7 +1596,8 @@ do
   check(BBS_REVENGE.ents.b01cd00 == nil, "Symphony Master: no revenge values")
   M.num["Script.RandomInRange"] = function(a, b) return b end
   pcall(e.GotoState, e, "Idling")
-  check(log[h] ~= nil and math.abs(log[h] - 48) < 0.01, "Symphony Master Idling: 120 -> 48 frames (" .. tostring(log[h]) .. ")")
+  check(math.abs(BBS_REVENGE.symIdle - 0.5) < 1e-6, "Symphony Master's own idle value: 0.5 (" .. tostring(BBS_REVENGE.symIdle) .. ")")
+  check(log[h] ~= nil and math.abs(log[h] - 60) < 0.01, "Symphony Master Idling: 120 -> 60 frames (" .. tostring(log[h]) .. ")")
   M.num["Script.RandomInRange"] = function(a, b) return a end
   pcall(e.GotoState, e, "Idling")
   check(log[h] == 45, "Symphony Master Idling: 60 -> 45 frames, the floor (" .. tostring(log[h]) .. ")")

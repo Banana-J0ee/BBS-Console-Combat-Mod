@@ -111,6 +111,8 @@ static u64 MSABI rsrc_loaded(u8 *r) {
 static float c_aggr = 0.4f, c_walkcap = 2.0f;
 /* [Mobs] (2026-10-23): the regular enemies' waits, carried by the same script (RV.mob*) */
 static float c_mob_on = 1.0f, c_mob_wait = 0.5f, c_mob_floor = 0.3f, c_mob_wander = 0.5f, c_mob_recover = 1.0f, c_mob_heartless = 0.75f;
+/* [Bosses] SymphonyMasterIdle (2026-12-21): his idle between rounds x this (RV.symIdle; 1 = the game's) */
+static float c_sym_idle = 0.5f;
 static u8 rv_buf[sizeof rv_factory];
 static int pace_patch(float marker, float value, const char *what) {
     u8 pat[5] = {3}; memcpy(pat + 1, &marker, 4);
@@ -129,6 +131,9 @@ static void pace_config(void) {
     GetPrivateProfileStringA("Bosses", "WalkCap", d, b, sizeof b, g_ini); c_walkcap = (float)atof(b);
     if (!(c_aggr >= 0.1f && c_aggr <= 1.0f)) c_aggr = 0.4f;
     if (!(c_walkcap >= 0.0f && c_walkcap <= 30.0f)) c_walkcap = 2.0f;
+    snprintf(d, sizeof d, "%g", c_sym_idle);
+    GetPrivateProfileStringA("Bosses", "SymphonyMasterIdle", d, b, sizeof b, g_ini); c_sym_idle = (float)atof(b);
+    if (!(c_sym_idle >= 0.1f && c_sym_idle <= 1.0f)) c_sym_idle = 0.5f;
     float *mf[6] = { &c_mob_on, &c_mob_wait, &c_mob_floor, &c_mob_wander, &c_mob_recover, &c_mob_heartless };
     static const char *mk[6] = { "Enabled", "WaitScale", "WaitFloor", "WanderScale", "RecoveryScale", "HeartlessScale" };
     static const float lo[6] = { 0, 0.05f, 0, 0.05f, 0.05f, 0.05f }, hi[6] = { 1, 1, 5, 1, 1, 1 }, df[6] = { 1, 0.5f, 0.3f, 0.5f, 1, 0.75f };
@@ -149,6 +154,7 @@ static void mob_patch(void) {
     pace_patch(9006.5f, c_mob_wander, "Mobs WanderScale");
     pace_patch(9007.5f, c_mob_recover, "Mobs RecoveryScale");
     pace_patch(9008.5f, c_mob_heartless, "Mobs HeartlessScale");
+    pace_patch(9009.5f, c_sym_idle, "Bosses SymphonyMasterIdle");
 }
 
 /* Debug only: BBS_Log(...) for the revenge script, its arguments written to the log as one line.

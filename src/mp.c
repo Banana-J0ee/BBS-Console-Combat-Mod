@@ -159,8 +159,9 @@ static const BossHp k_boss_hp[] = {
     /* opening: Wheel Master (Terra, Enchanted Dominion) 400 -> 500, its spindle arm 250 -> 300 (2026-12-21; the Mirage
        Arena's Wheel Master and arm are b50vs00 / b51vs00, .epd files of their own) */
     { "b10sb00", 125, 400 }, { "b11sb00", 120, 250 },
-    /* opening: Symphony Master (Terra, Castle of Dreams) 450 -> 525, its three instruments 200 -> 250 (2026-12-21) */
-    { "b01cd00", 116.67f, 450 }, { "b02cd00", 125, 200 }, { "b03cd00", 125, 200 }, { "b04cd00", 125, 200 },
+    /* opening: Symphony Master (Terra, Castle of Dreams) 450 -> 525 (2026-12-21; his instruments b02..b04cd00 were 250
+       for a few hours, back to their 200 on request) */
+    { "b01cd00", 116.67f, 450 },
     /* early-mid: x1.10 */
     { "b03sb00", 110, 600 }, { "b10ex00", 110, 550 }, { "b10ex01", 110, 550 }, { "b32ex00", 110, 600 },
     { "b01rg00", 110, 800 }, { "b04rg00", 110, 800 }, { "b05rg00", 110, 800 }, { "b06rg00", 110, 800 }, { "b07rg00", 110, 800 }, { "b08rg00", 110, 800 },
