@@ -1980,3 +1980,15 @@ the Attack row (198), placed from the user's screenshot. t_style.
   Factory.lub at /home/claude/bbs/tools/game/Factory_orig.lub, the game's scripts for the tests at
   /home/claude/bbs/rv/lub): genrevenge.py --check reproduced the committed Factory_revenge.lub byte for byte first.
   src/bundle_gen.h's rv_factory is spliced from the new .lub (genbundle.py needs the Combo Flow exe).
+
+## Symphony Master's instruments: revenge values (bosses.lua instrument; 2026-12-21)
+
+* Asked for after a fight where they never struck: hitting the instrument he sent cancels its Attack (OnDamage 0 ->
+  Damage -> Return), its OnEndState sends MSG_ATTACK_END, he sends the next - a combo on each in turn, none hits.
+* cfg.b02cd00 / b03cd00 / b04cd00: limit 6, armorStates { Attack = true } (every attack armoured, sent by him or
+  not), counter = their own Attack (from Idling / Return / Damage only), armour until back in Idling, pace = false,
+  no opening.  A break-out's Attack also ends with MSG_ATTACK_END: if he is waiting on another instrument he sends
+  the next one early (two can be out at once).  Tests: extra.lua.
+* [EnemySpeed] skip: the Symphony Master's Hysteria (motion 3, the only state of his with it; damage collision off)
+  plays at the game's speed - the motion index is (s16)[[obj+0x78]+0x32] (GetCurrentMotion 2bb580 -> 1d4510), and
+  [obj+0x78] is the motion handed to the hooked step call.

@@ -2874,7 +2874,11 @@ static void t_bosshp(void) {
       CHECK(test_espd_hooked(), "enemy animation speed: the step call is hooked");
       u8 *o = calloc(1, 0x300);
       strcpy((char*)o + 0xf0, "b02cd00"); CHECK(test_espd_factor(o) == 1.3f, "instrument b02cd00: x1.3 (%g)", test_espd_factor(o));
-      strcpy((char*)o + 0xf0, "b01cd00"); CHECK(test_espd_factor(o) == 1.3f, "Symphony Master: x1.3 (%g)", test_espd_factor(o));
+      u8 *mo = calloc(1, 0x40); *(u8**)(o + 0x78) = mo;
+      strcpy((char*)o + 0xf0, "b01cd00"); *(s16*)(mo + 0x32) = 12; CHECK(test_espd_factor(o) == 1.3f, "Symphony Master: x1.3 (%g)", test_espd_factor(o));
+      *(s16*)(mo + 0x32) = 3; CHECK(test_espd_factor(o) == 1.0f, "Symphony Master's Hysteria (motion 3): the game's speed (%g)", test_espd_factor(o));
+      strcpy((char*)o + 0xf0, "b03cd00"); CHECK(test_espd_factor(o) == 1.3f, "an instrument playing its motion 3: x1.3 (%g)", test_espd_factor(o));
+      *(u8**)(o + 0x78) = NULL; free(mo);
       strcpy((char*)o + 0xf0, "b05cd00"); CHECK(test_espd_factor(o) == 1.0f, "b05cd00 not listed: x1 (%g)", test_espd_factor(o));
       strcpy((char*)o + 0xf0, "b10sb00"); CHECK(test_espd_factor(o) == 1.0f, "Wheel Master: x1 (%g)", test_espd_factor(o));
       memset(o + 0xf0, 0, 16); CHECK(test_espd_factor(o) == 1.0f, "no name (the player and the like): x1");

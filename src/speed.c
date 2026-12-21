@@ -1253,19 +1253,21 @@ static void MSABI tick_hook(u8 *pl) {
    script counts itself and movement driven by velocity.  Defaults: Symphony Master and its three instruments 1.3. */
 #define ESPD_CALL 0x1d60e1
 #define ESPD_FN   0xefc10
-typedef struct { char name[8]; float f; } EnemySpeed;
-static const EnemySpeed k_espd[] = { { "b01cd00", 1.3f }, { "b02cd00", 1.3f }, { "b03cd00", 1.3f }, { "b04cd00", 1.3f } };
+/* skip: an animation (the motion index the scripts use, (s16)[motion+0x32] - GetCurrentMotion 2bb580 -> 1d4510) that
+   keeps the game's speed: the Symphony Master's Hysteria (motion 3; he cannot be hit while it plays) */
+typedef struct { char name[8]; float f; short skip; } EnemySpeed;
+static const EnemySpeed k_espd[] = { { "b01cd00", 1.3f, 3 }, { "b02cd00", 1.3f, -1 }, { "b03cd00", 1.3f, -1 }, { "b04cd00", 1.3f, -1 } };
 static EnemySpeed g_espd[32];
 static int g_espd_n, c_espd = 1;
-static void espd_set(const char *name, float f) {
+static void espd_set(const char *name, float f, int skip) {
     if (!name[0] || strlen(name) > 7) return;
     if (!(f >= 0.25f)) f = 1.0f; if (f > 3.0f) f = 3.0f;
-    for (int i = 0; i < g_espd_n; i++) if (!strcmp(g_espd[i].name, name)) { g_espd[i].f = f; return; }
-    if (g_espd_n < (int)(sizeof g_espd / sizeof *g_espd)) { snprintf(g_espd[g_espd_n].name, 8, "%s", name); g_espd[g_espd_n++].f = f; }
+    for (int i = 0; i < g_espd_n; i++) if (!strcmp(g_espd[i].name, name)) { g_espd[i].f = f; if (skip != -2) g_espd[i].skip = (short)skip; return; }
+    if (g_espd_n < (int)(sizeof g_espd / sizeof *g_espd)) { snprintf(g_espd[g_espd_n].name, 8, "%s", name); g_espd[g_espd_n].skip = (short)(skip == -2 ? -1 : skip); g_espd[g_espd_n++].f = f; }
 }
 static void espd_config(void) {
     g_espd_n = 0;
-    for (unsigned i = 0; i < sizeof k_espd / sizeof *k_espd; i++) espd_set(k_espd[i].name, k_espd[i].f);
+    for (unsigned i = 0; i < sizeof k_espd / sizeof *k_espd; i++) espd_set(k_espd[i].name, k_espd[i].f, k_espd[i].skip);
     char b[32]; GetPrivateProfileStringA("EnemySpeed", "Enabled", "1", b, sizeof b, g_ini); c_espd = atoi(b);
     static char sec[4096]; sec[0] = sec[1] = 0;
     GetPrivateProfileSectionA("EnemySpeed", sec, sizeof sec, g_ini);
@@ -1274,21 +1276,24 @@ static void espd_config(void) {
         if (sscanf(e, " %31[^= ] = %f", k, &v) != 2) continue;
         for (char *c = k; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 32;
         if (k[0] != 'b' && k[0] != 'm') continue;                  /* bosses and enemies by code; not Enabled */
-        espd_set(k, v);
+        espd_set(k, v, -2);                                         /* keeps a listed enemy's skipped animation */
     }
 }
-static float espd_factor(const u8 *obj) {
+static float espd_factor(const u8 *obj, const u8 *motion) {
     if (!c_espd || !obj) return 1.0f;
     const char *n = (const char*)obj + 0xf0;
     if (n[0] != 'b' && n[0] != 'm') return 1.0f;
-    for (int i = 0; i < g_espd_n; i++) if (!strncmp(n, g_espd[i].name, 8)) return g_espd[i].f;
+    for (int i = 0; i < g_espd_n; i++) if (!strncmp(n, g_espd[i].name, 8)) {
+        if (g_espd[i].skip >= 0 && motion && *(const s16*)(motion + 0x32) == g_espd[i].skip) return 1.0f;
+        return g_espd[i].f;
+    }
     return 1.0f;
 }
 static u64 MSABI espd_step(void *motion, float step, int flag, u8 *obj) {
-    float f = espd_factor(obj);
+    float f = espd_factor(obj, (const u8*)motion);
     return FN(u64, ESPD_FN, void*, float, int)(motion, f != 1.0f ? step * f : step, flag);
 }
-float test_espd_factor(const u8 *obj) { return espd_factor(obj); }
+float test_espd_factor(const u8 *obj) { return espd_factor(obj, *(u8**)(obj + 0x78)); }
 u64 test_espd_step(void *motion, float step, int flag, u8 *obj) { return espd_step(motion, step, flag, obj); }
 int test_espd_hooked(void) { return *(u8*)RVA(ESPD_CALL) == 0xE8 && (s64)*(s32*)RVA(ESPD_CALL + 1) != (s64)ESPD_FN - (ESPD_CALL + 5); }
 static void espd_install(void) {

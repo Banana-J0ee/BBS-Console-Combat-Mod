@@ -1607,5 +1607,41 @@ do
   pcall(e.GotoState, e, "OrchestraHit")
   check(log[h] == 180, "Symphony Master Orchestra Hit keeps its 180 (" .. tostring(log[h]) .. ")")
 end
+-- Symphony Master's instruments (2026-12-21): a gauge of 6, their Attack always armoured, the break-out their Attack
+do
+  local log = {}
+  M.num["Enemy.EnableNoDamageReaction"] = function(h, v) log[h] = v end
+  M.num["Enemy.IsNoDamageReaction"] = function(h) return log[h] == 1 end
+  M.script("b02cd00")
+  local e, h = M.create("b02cd00")
+  local st = BBS_REVENGE.ents.b02cd00
+  check(st ~= nil and st.limit == 6, "trumpet: revenge value, limit 6")
+  rawset(e, "Update", function() end)
+  pcall(e.GotoState, e, "Idling")
+  local r
+  for i = 1, 5 do r = hit(h) end
+  check(r == nil and e:GetState() == "Idling" and math.abs(st.rv - 5) < 1e-6, "5 hits: it flinches each time, value 5 (" .. st.rv .. ")")
+  r = hit(h)
+  check(r ~= nil and e:GetState() == "Attack", "the 6th hit: no flinch, it breaks out with its charge (" .. tostring(r) .. ", " .. e:GetState() .. ")")
+  check(log[h] == 1, "... armoured")
+  pcall(e.GotoState, e, "Return")
+  check(log[h] == 1, "flying back to its orbit: still armoured")
+  pcall(e.GotoState, e, "Idling")
+  for i = 1, 20 do e:OnUpdate() end
+  check(log[h] ~= 1, "back in its orbit: armour off")
+  -- an attack the Symphony Master sends: armoured from the start, before any break-out
+  st.rv = 0
+  pcall(e.OnMessage, e, SymphonyMaster.MSG_ATTACK)
+  check(e:GetState() == "Attack" and log[h] == 1, "sent to attack (MSG_ATTACK): armoured from the start")
+  r = hit(h)
+  check(e:GetState() == "Attack", "a hit during its attack does not stop it")
+  pcall(e.GotoState, e, "Idling")
+  for i = 1, 5 do e:OnUpdate() end
+  M.script("b04cd00")
+  local e4 = M.create("b04cd00")
+  check(BBS_REVENGE.ents.b04cd00 ~= nil and BBS_REVENGE.ents.b04cd00.limit == 6, "drum: limit 6 too")
+  M.num["Enemy.EnableNoDamageReaction"] = nil
+  M.num["Enemy.IsNoDamageReaction"] = nil
+end
 io.write(fails == 0 and "ALL OK\n" or ("FAILED " .. fails .. "\n"))
 os.exit(fails == 0 and 0 or 1)

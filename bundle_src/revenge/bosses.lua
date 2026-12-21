@@ -1500,3 +1500,23 @@ cfg.b85vs00 = {
   end,
   fired = function(self) return self:GetState() == "BurstAttack" end,
 }
+
+-- Symphony Master's instruments (2026-12-21, asked for).  Read from their scripts (b02cd00 trumpet, b03cd00 violin,
+-- b04cd00 drum): they orbit him and attack only when he sends MSG_ATTACK (Attack: drop to 1.5 m, fly at the player,
+-- strike, Return to the orbit); their OnDamage is a plain 0 (always flinch: Damage -> Return), so hitting the one he
+-- sent cancels its strike, its OnEndState tells him it is done and he sends the next - comboing them, none ever
+-- struck.  Now: a revenge gauge of 6 each; their Attack is armoured for the whole move (sent by him or not); at the
+-- limit the instrument breaks out with its own Attack (a charge at the player), armoured until it is back in its
+-- orbit (Idling).  The Orchestra Hit keeps its own no-reaction.  Him: no revenge values (PACE_ONLY in revenge.lua).
+local function instrumentCounter(self)
+  if type(self.GotoState) ~= "function" or type(self.GetState) ~= "function" then return 0 end
+  local s = self:GetState()
+  if s ~= "Idling" and s ~= "Return" and s ~= "Damage" then return 0 end    -- not mid-attack, Orchestra Hit, appear
+  self:GotoState("Attack")
+  return 1
+end
+local instrument = { limit = 6, pace = false, opening = false, armorStates = { Attack = true },
+                     counter = instrumentCounter, iframes = 45 }
+cfg.b02cd00 = instrument
+cfg.b03cd00 = instrument
+cfg.b04cd00 = instrument
