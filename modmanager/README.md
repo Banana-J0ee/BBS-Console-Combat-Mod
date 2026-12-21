@@ -19,7 +19,7 @@ One mod, installed with the OpenKH Mod Manager.
 **Command Styles and finishers**
 - Command Styles and finishers are offered instead of forced. Press the style button to take one, or ignore it and
   keep attacking.
-- A Command Style lasts 25 seconds, with a timer bar showing how long is left.
+- A Command Style lasts 17.5 seconds, with a timer bar showing how long is left.
 
 **Combat**
 - Attacks, commands and items have faster animations.

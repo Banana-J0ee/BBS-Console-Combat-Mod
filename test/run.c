@@ -1915,10 +1915,10 @@ static void t_style(void) {
         *test_style_keep() = 1;
         /* a finisher that is USED still ends the style: the bit is only away for the offer's own call */
         CHECK(*(u32*)(cmd + 0x64) & 0x20, "the revert-after-a-finisher flag is in place for a finisher that is used");
-        /* the Command Style timer: 25 s from each new style, paused by a finisher, out = the game's end of a style */
+        /* the Command Style timer: 17.5 s from each new style, paused by a finisher, out = the game's end of a style */
         { extern float *test_style_timer(void); extern int test_style_timer_on(void); extern void style_timer_tick(u8 *cmd);
           extern float *test_style_time(void);
-          CHECK(*test_style_time() == 25.0f, "StyleTime: 25 s built in (%g)", *test_style_time());
+          CHECK(*test_style_time() == 17.5f, "StyleTime: 17.5 s built in (%g)", *test_style_time());
           *test_style_time() = 25.0f;                     /* the counts below are for 25 s */
           float dt_keep = *(float*)(cmd + 0x20); *(float*)(cmd + 0x20) = 1.0f; *(int*)(cmd + 0x9c) = 0;
           *(int*)(cmd + 0x1a8) = 1; *(u16*)(cmd + 0x188) = 0x154; *(u16*)(cmd + 0x190) = 0x151; *(u32*)(cmd + 0x60) = 0; *(u32*)(cmd + 0x64) = 0x30;
