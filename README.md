@@ -1,4 +1,4 @@
-# Console Combat
+# Console Combat Overhaul
 
 A mod for **Kingdom Hearts Birth by Sleep Final Mix** (Steam, HD 1.5+2.5 ReMIX) that brings the combat of the
 numbered Kingdom Hearts games to BBS: their command menu, SP instead of command reloads, Command Styles and

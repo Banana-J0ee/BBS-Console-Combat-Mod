@@ -1,4 +1,4 @@
-# Console Combat
+# Console Combat Overhaul
 
 Brings the combat of the numbered Kingdom Hearts games to *BBS*: revenge values on bosses, snappier combos that
 commands can slot into, the regular command menu with shortcuts, SP as a resource, a better camera, and Command
