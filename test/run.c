@@ -3652,10 +3652,8 @@ static void t_menu(void) {
     CHECK(*(u16*)(cmd + 0x80) == 0x65 && *(u8**)(cmd + 0x90) == plate[2], "Strike Raid queued: %x", *(u16*)(cmd + 0x80)); TAKE();
     CHECK(*st == 0 && *cur == 0 && *test_mp() == 90, "back on Attack after the cast, MP %.0f", *test_mp());
     *(u64*)(cmd + 0x80) = 0;                                              /* the player took it */
-    /* the list opens on its first row again (ListsStartAtTop, as in the numbered titles; it was left on 1); left
-       backs out without casting */
-    press(PAD_DOWN); press(PAD_X); CHECK(*st == 1 && sel[0] == 0, "list reopened on its first row (%d)", sel[0]);
-    press(PAD_DOWN); CHECK(sel[0] == 1, "down in it: %d", sel[0]);
+    /* list remembers its cursor; left backs out without casting */
+    press(PAD_DOWN); press(PAD_X); CHECK(*st == 1 && sel[0] == 1, "list reopened at %d", sel[0]);
     press(PAD_LEFT); CHECK(*st == 0 && *cur == 1 && *(u64*)(cmd + 0x80) == 0, "left closes the list");
     /* d-pad right opens the list of the entry under the cursor, as confirm does; not on Attack; the game never sees
        it as a confirm; in a list it does nothing */

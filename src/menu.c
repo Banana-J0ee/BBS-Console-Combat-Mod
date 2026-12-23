@@ -105,10 +105,6 @@ static u32   c_hd_plate = 0x707070, c_hd_text = 0xffffff;   /* ... its label pla
 static float c_link_time = 0;          /* time the D-Link list takes to move its cursor, in 1/30 s (the game: 10); 0 = at once, as the other lists */
 static int   c_react = 1;              /* context prompts (Talk, Open, Save ...) are answered with triangle, as KH2's reaction commands */
 static int   c_right_open = 1;         /* d-pad right on Magic, Items or D-Link opens its list, as the confirm button does */
-/* ListsStartAtTop (2026-12-23): the Magic, Items and D-Link lists open on their first row, as in the numbered
-   titles - not where they were left.  Not the D-Link list during a link: the game turns the linked one's row into
-   Revert (2042f0, command 0x189) and the cursor, which it keeps from the link's choice, is on it. */
-static int   c_list_top = 1;
 static int   c_jump_back = 1;          /* the jump button closes an open list (Magic, Item, D-Link) and does not jump, as in KH2 */
 static int   c_warn = 1;               /* a command that would empty the MP bar has its name in another colour */
 static u32   c_warn_col = 0xff107080;  /* ... AABBGGRR, 80 = full: yellow */
@@ -152,7 +148,6 @@ static void load_ini(void) {
     c_warn = (int)ini_f("BurnWarning", (float)c_warn);
     c_jump_back = (int)ini_f("JumpClosesList", (float)c_jump_back);
     c_right_open = (int)ini_f("RightOpensList", (float)c_right_open);
-    c_list_top = (int)ini_f("ListsStartAtTop", (float)c_list_top);
     c_react = (int)ini_f("ReactionButton", (float)c_react);
     c_sc_icon_x = ini_f("ShortcutIconX", c_sc_icon_x); c_sc_icon_y = ini_f("ShortcutIconY", c_sc_icon_y);
     c_sc_item_dx = ini_f("ShortcutItemIconShift", c_sc_item_dx);
@@ -543,18 +538,11 @@ static int MSABI menu_input(u8 *cmd) {
     if (c_right_open && g_cur != E_ATTACK && FN(int, 0x272cd0, u8*)(pad)) ok = 1;
     if (ok && g_cur != E_ATTACK && entry_usable(cmd, g_cur)) {
         if (g_cur == E_LINK) {
-            /* the game keeps the list's cursor (cmd+0x354) from last time and does not set it on opening (2388a0) */
-            s8 keep = (s8)cmd[0x354];
-            if (c_list_top && !link_active(cmd)) cmd[0x354] = 0;
             g_link_req = 1;
             int r = FN(int, 0x2388a0, u8*)(cmd);            /* the game's own "open the D-Link list" */
-            if (!r) cmd[0x354] = (u8)keep;                  /* it did not open: as it was */
             g_link_req = 0;
             if (r) return 1;
-        } else {
-            g_state = g_cur == E_MAGIC ? S_MAGIC : S_ITEM; SE(1);
-            if (c_list_top) g_sel[g_state == S_ITEM] = 0;
-        }
+        } else { g_state = g_cur == E_MAGIC ? S_MAGIC : S_ITEM; SE(1); }
     }
     return 0;
 }
