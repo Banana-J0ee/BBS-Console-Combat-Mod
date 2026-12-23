@@ -567,6 +567,20 @@ static int list_first_row(int e, int n) { int first = e; if (first + n - 1 > 3) 
 static float list_y(int e, int idx, int n) { return row_y(list_first_row(e, n) + idx); }
 static void set_control(int h, int ctl) { if (L2D_GetControl(h) != ctl) L2D_SetControl(h, ctl); }
 static void set_node_control(int h, u16 node, int ctl) { if (L2D_GetNodeControl(h, node) != ctl) L2D_SetNodeControl(h, node, ctl); }
+/* A D-Link row's plate changed by the mod.  Setting a control resets every node's, so the two affinity hearts
+   (nodes 3, 4) went to control 4 - drawn full - until the game next set them (the cursor reaching the row or
+   moving; logged 2026-12-23, rows with no affinity showing full hearts after the list opened).  The hearts the
+   game showed are put back, at the plain plate's places (0 / 1 full / empty at the large plate's -> 2 / 3), so
+   they keep following the link level as the game sets them. */
+static void link_row_control(int h, int ctl) {
+    int hc[2];
+    for (u16 nd = 3; nd <= 4; nd++) hc[nd - 3] = L2D_GetNodeControl(h, nd);
+    set_control(h, ctl);
+    for (u16 nd = 3; nd <= 4; nd++) {
+        int c = hc[nd - 3];
+        if (c >= 0 && c <= 3) set_node_control(h, nd, c < 2 ? c + 2 : c);
+    }
+}
 /* An animation record and a key of a 2D sequence, as in the file.  Every object of a node plays one record (CD2Obj
    +0x30) whose keys are looked up in the object's key table (+0x38); a record's keys follow each other by kind,
    the colour keys last. */
@@ -855,9 +869,9 @@ static void MSABI plate_update_hook(u8 *P) {
            ready look; the cursor row it marks only ~140 ms after the list opens, so it flashed from ready to grey.
            The cursor row keeps its shift to the right. */
         int unusable = (fl & 2) != 0;
-        if (unusable) { if (L2D_GetControl(h) != 4 && L2D_GetControl(h) != 5) set_control(h, 4); }
+        if (unusable) { if (L2D_GetControl(h) != 4 && L2D_GetControl(h) != 5) link_row_control(h, 4); }
         else if (L2D_GetControl(h) == 4 || (selected && L2D_GetControl(h) == 3))
-            set_control(h, selected ? 0 : 3);                                 /* usable now (the list stayed open) */
+            link_row_control(h, selected ? 0 : 3);                            /* usable now (the list stayed open) */
         if (unusable) {}
         else if (selected && L2D_GetControl(h) == 0) {
             link_cursor_body(h);
