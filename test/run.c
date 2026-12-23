@@ -3648,12 +3648,17 @@ static void t_menu(void) {
     CHECK(*st == 1, "confirm on Magic opens the list (state %d)", *st);
     press(PAD_DOWN); press(PAD_DOWN); CHECK(sel[0] == 2, "cursor in list %d", sel[0]);
     press(PAD_UP); CHECK(sel[0] == 1, "up %d", sel[0]);                 /* entry 1 of the magic list = Strike Raid */
+    sel[1] = 2;                                                           /* the item list was left on its third row */
     press(PAD_X);
     CHECK(*(u16*)(cmd + 0x80) == 0x65 && *(u8**)(cmd + 0x90) == plate[2], "Strike Raid queued: %x", *(u16*)(cmd + 0x80)); TAKE();
     CHECK(*st == 0 && *cur == 0 && *test_mp() == 90, "back on Attack after the cast, MP %.0f", *test_mp());
+    CHECK(sel[0] == 0 && sel[1] == 2, "the magic list goes to its first row; the item list keeps its own (%d, %d)", sel[0], sel[1]);
+    sel[1] = 0;
     *(u64*)(cmd + 0x80) = 0;                                              /* the player took it */
-    /* list remembers its cursor; left backs out without casting */
-    press(PAD_DOWN); press(PAD_X); CHECK(*st == 1 && sel[0] == 1, "list reopened at %d", sel[0]);
+    /* a list whose entry was used opens on its first row; one left without using anything keeps its cursor; the
+       other list keeps its own (it was left on 2 here); left backs out without casting */
+    press(PAD_DOWN); press(PAD_X); CHECK(*st == 1 && sel[0] == 0, "Strike Raid used: the list reopens on its first row (%d)", sel[0]);
+    press(PAD_DOWN); press(PAD_LEFT); press(PAD_X); CHECK(*st == 1 && sel[0] == 1, "left on row 1 without using it: reopens on row 1 (%d)", sel[0]);
     press(PAD_LEFT); CHECK(*st == 0 && *cur == 1 && *(u64*)(cmd + 0x80) == 0, "left closes the list");
     /* d-pad right opens the list of the entry under the cursor, as confirm does; not on Attack; the game never sees
        it as a confirm; in a list it does nothing */

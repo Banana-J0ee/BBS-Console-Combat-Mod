@@ -186,6 +186,12 @@ static int g_link_req;                  /* the Link entry was confirmed: answer 
 static int g_link_was_open;
 static int g_was_linked;                /* a D-Link was active the frame before */
 static int g_revert;                    /* frames left since a Revert press (the list's "end the link"): see link_cursor */
+/* Each list keeps its cursor until one of its own entries is used; then that list, and only that one, opens on its
+   first row next time (2026-12-23, as asked).  Magic / Items: g_sel is set to 0 when the command is taken.  D-Link:
+   choosing a link or Revert sets g_link_top; the next time the list opens with no link running its cursor
+   (cmd+0x354, which the game keeps and does not set on opening, 2388a0) goes to 0 - during the link the list still
+   opens on Revert (the game turns the linked one's row into it, 2042f0, and the cursor is on that row). */
+static int g_link_top;
 static int g_link_close;                /* the jump button was pressed with the D-Link list open: close it */
 static int g_in_cmd, g_swallow;         /* inside the command object's update / keep the confirm button from the game */
 static u8 *g_cmd_seen;
@@ -319,9 +325,10 @@ static void uncover_attack(u8 *cmd);
 #define REVERT_FRAMES 300
 static void link_cursor(u8 *cmd, int open) {
     int linked = link_active(cmd);
-    if (g_link_was_open && !open && linked) g_cur = E_ATTACK;     /* a link was chosen */
+    if (g_link_was_open && !open && linked) { g_cur = E_ATTACK; g_link_top = 1; }   /* a link was chosen */
     if (g_was_linked && !linked) {
         if (g_revert) {
+            g_link_top = 1;
             if (g_debug) LOG("menu: D-Link reverted (%d frames after the press): the cursor to Attack", REVERT_FRAMES - g_revert);
             g_cur = E_ATTACK;
         } else if (g_debug) LOG("menu: D-Link over on its own: the cursor stays (%d)", g_cur);
@@ -527,6 +534,7 @@ static int MSABI menu_input(u8 *cmd) {
                 *(u64*)(cmd + 0x80) = *c; *(u64*)(cmd + 0x88) = *c;
                 *(u8**)(cmd + 0x90) = P;
                 g_state = S_MAIN; g_cur = E_ATTACK;         /* back to the main menu, as in KH2 */
+                g_sel[kind] = 0;                            /* used: this list opens on its first row next time */
             }
         }
         return 0;
@@ -538,8 +546,12 @@ static int MSABI menu_input(u8 *cmd) {
     if (c_right_open && g_cur != E_ATTACK && FN(int, 0x272cd0, u8*)(pad)) ok = 1;
     if (ok && g_cur != E_ATTACK && entry_usable(cmd, g_cur)) {
         if (g_cur == E_LINK) {
+            s8 keep = (s8)cmd[0x354];
+            int top = g_link_top && !link_active(cmd);
+            if (top) cmd[0x354] = 0;                        /* a link or Revert was chosen last time: the first row */
             g_link_req = 1;
             int r = FN(int, 0x2388a0, u8*)(cmd);            /* the game's own "open the D-Link list" */
+            if (top) { if (r) g_link_top = 0; else cmd[0x354] = (u8)keep; }
             g_link_req = 0;
             if (r) return 1;
         } else { g_state = g_cur == E_MAGIC ? S_MAGIC : S_ITEM; SE(1); }
