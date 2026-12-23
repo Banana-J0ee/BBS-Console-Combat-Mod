@@ -791,8 +791,26 @@ static void link_row_places(int h) {
     }
 }
 static void (MSABI *o_plate_update)(u8 *P);
+/* debug (2026-12-23, the cursor row "kicks" when the gauge fills with the D-Link list open): a D-Link row's look
+   before the game's update, after it, and after ours, for 40 frames from the frame its "cannot be used" bit
+   changes (debug file only) */
+static int g_kick_frames[8]; static u8 g_kick_prev[8];
+static void kick_log(u8 *P, int h, const char *who, int ctl_was) {
+    int idx = (s8)P[0x33];
+    if (!g_debug || P[0x30] != 6 || idx < 0 || idx >= 8 || h <= 0) return;
+    u8 bit = (*(u32*)(P + 0x60) & 2) ? 1 : 0;
+    if (who[0] == 'g' && bit != g_kick_prev[idx]) { g_kick_prev[idx] = bit; g_kick_frames[idx] = 40;
+        LOG("kick: row %d bit 2 -> %d (under the cursor: %d)", idx, bit, (*(u32*)(P + 0x60) & 4) != 0); }
+    if (g_kick_frames[idx] <= 0) return;
+    if (who[0] == 'o') g_kick_frames[idx]--;
+    LOG("kick: row %d %-4s control %d->%d name %d hearts %d/%d state %d +60 %08x anim %.2f", idx, who, ctl_was,
+        L2D_GetControl(h), L2D_GetNodeControl(h, 2), L2D_GetNodeControl(h, 3), L2D_GetNodeControl(h, 4), P[0x31],
+        *(u32*)(P + 0x60), *(float*)(P + 0x68));
+}
 static void MSABI plate_update_hook(u8 *P) {
+    int kh = *(int*)(P + 0x4c), kc = (g_debug && P[0x30] == 6 && kh > 0 && !(*(u32*)(P + 0x60) & 0x80000000u)) ? L2D_GetControl(kh) : -1;
     o_plate_update(P);
+    if (kc >= 0) kick_log(P, kh, "game", kc);
     u8 *cmd = CMD;
     if (!cmd) return;
     u32 fl = *(u32*)(P + 0x60); int h = *(int*)(P + 0x4c);
@@ -864,6 +882,7 @@ static void MSABI plate_update_hook(u8 *P) {
         L2D_SetPriority(h, selected ? 13 : 12);         /* over the menu's entries and the gauge window, as the other lists */
         L2D_SetColor(h, 0xffffffff);
         L2D_Show(h, hud);
+        if (kc >= 0) kick_log(P, h, "ours", kc);
     } else if (type == 5) {
         /* the game stacks the prompt on the Attack row, one step further right per style level (table rows 4.. =
            x 65, 130, 195); here it always sits at the same place above the gauge window */
