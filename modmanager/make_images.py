@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """icon.png (128x128) and preview.png (at most 512x288) of the Mod Manager package, from thumbnail_src.png
-(the picture supplied for the mod: the command menu in play).  Both show the whole picture, scaled to fit; the
+(the picture supplied for the mod: the "Console Combat Overhaul" title, 2026-12-23; before, the command menu in play).  Both show the whole picture, scaled to fit; the
 icon is centred on a transparent square."""
 import os, sys
 from PIL import Image
