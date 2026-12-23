@@ -791,26 +791,8 @@ static void link_row_places(int h) {
     }
 }
 static void (MSABI *o_plate_update)(u8 *P);
-/* debug (2026-12-23, the cursor row "kicks" when the gauge fills with the D-Link list open): a D-Link row's look
-   before the game's update, after it, and after ours, for 40 frames from the frame its "cannot be used" bit
-   changes (debug file only) */
-static int g_kick_frames[8]; static u8 g_kick_prev[8];
-static void kick_log(u8 *P, int h, const char *who, int ctl_was) {
-    int idx = (s8)P[0x33];
-    if (!g_debug || P[0x30] != 6 || idx < 0 || idx >= 8 || h <= 0) return;
-    u8 bit = (*(u32*)(P + 0x60) & 2) ? 1 : 0;
-    if (who[0] == 'g' && bit != g_kick_prev[idx]) { g_kick_prev[idx] = bit; g_kick_frames[idx] = 40;
-        LOG("kick: row %d bit 2 -> %d (under the cursor: %d)", idx, bit, (*(u32*)(P + 0x60) & 4) != 0); }
-    if (g_kick_frames[idx] <= 0) return;
-    if (who[0] == 'o') g_kick_frames[idx]--;
-    LOG("kick: row %d %-4s control %d->%d name %d hearts %d/%d state %d +60 %08x anim %.2f", idx, who, ctl_was,
-        L2D_GetControl(h), L2D_GetNodeControl(h, 2), L2D_GetNodeControl(h, 3), L2D_GetNodeControl(h, 4), P[0x31],
-        *(u32*)(P + 0x60), *(float*)(P + 0x68));
-}
 static void MSABI plate_update_hook(u8 *P) {
-    int kh = *(int*)(P + 0x4c), kc = (g_debug && P[0x30] == 6 && kh > 0 && !(*(u32*)(P + 0x60) & 0x80000000u)) ? L2D_GetControl(kh) : -1;
     o_plate_update(P);
-    if (kc >= 0) kick_log(P, kh, "game", kc);
     u8 *cmd = CMD;
     if (!cmd) return;
     u32 fl = *(u32*)(P + 0x60); int h = *(int*)(P + 0x4c);
@@ -848,8 +830,13 @@ static void MSABI plate_update_hook(u8 *P) {
            while the list is open. */
         if (!link_open(cmd)) { if (L2D_GetControl(h) == 5) link_cursor_body(h); link_row_places(h); return; }
         L2D_SetNodeText(h, 1, "");
-        /* the game puts the whole plate in control 0 when the cursor reaches it (flag 4) */
-        int selected = (fl & 4) != 0;
+        /* the game puts the whole plate in control 0 when the cursor reaches it (flag 4).  The row under the cursor
+           is taken from the list's cursor (cmd+0x354, as link_scroll), not from that flag alone: when the rows turn
+           usable with the list open (the gauge fills), the game sets them all to control 3 and clears the flag on
+           that frame, and gives the cursor row control 0 and the flag again the next - a frame without the shift
+           to the right, the row kicked left and back (log 2026-12-23).  On that frame it keeps the cursor look. */
+        int cur = (s8)cmd[0x354] < 0 ? cmd[0x350] - 1 : (s8)cmd[0x354];
+        int selected = (fl & 4) != 0 || (s8)P[0x6c] == cur;
         /* A row that cannot be used (+0x60 bit 2 - set on every row from the frame the list opens, read in the log
            2026-12-23) gets the game's look for it, control 4 (dim plate and name), at once.  The game leaves a row
            not under the cursor in the plain control 3 with a dim name, which the white name below turned into a
@@ -857,7 +844,8 @@ static void MSABI plate_update_hook(u8 *P) {
            The cursor row keeps its shift to the right. */
         int unusable = (fl & 2) != 0;
         if (unusable) { if (L2D_GetControl(h) != 4 && L2D_GetControl(h) != 5) set_control(h, 4); }
-        else if (L2D_GetControl(h) == 4) set_control(h, selected ? 0 : 3);   /* usable now (the list stayed open) */
+        else if (L2D_GetControl(h) == 4 || (selected && L2D_GetControl(h) == 3))
+            set_control(h, selected ? 0 : 3);                                 /* usable now (the list stayed open) */
         if (unusable) {}
         else if (selected && L2D_GetControl(h) == 0) {
             link_cursor_body(h);
@@ -882,7 +870,6 @@ static void MSABI plate_update_hook(u8 *P) {
         L2D_SetPriority(h, selected ? 13 : 12);         /* over the menu's entries and the gauge window, as the other lists */
         L2D_SetColor(h, 0xffffffff);
         L2D_Show(h, hud);
-        if (kc >= 0) kick_log(P, h, "ours", kc);
     } else if (type == 5) {
         /* the game stacks the prompt on the Attack row, one step further right per style level (table rows 4.. =
            x 65, 130, 195); here it always sits at the same place above the gauge window */
