@@ -790,6 +790,7 @@ static void link_row_places(int h) {
         FN(int, 0x1a7ec0, int, u16, float, float)(h, nd, hx[nd - 3] - (k == 0 || k == 1 || k == 5 ? 10.0f : 0.0f), 2.0f);
     }
 }
+static int g_dbg_link_open;             /* debug: the D-Link list was open last frame (the row log below) */
 static void (MSABI *o_plate_update)(u8 *P);
 static void MSABI plate_update_hook(u8 *P) {
     o_plate_update(P);
@@ -828,7 +829,20 @@ static void MSABI plate_update_hook(u8 *P) {
         /* A link chosen: the list closes and the chosen plate plays the game's "decided" look (control 5: the
            cursor plate's places - name and hearts 10 further right).  It keeps the plain plate's places, as
            while the list is open. */
-        if (!link_open(cmd)) { if (L2D_GetControl(h) == 5) link_cursor_body(h); link_row_places(h); return; }
+        if (!link_open(cmd)) { g_dbg_link_open = 0; if (L2D_GetControl(h) == 5) link_cursor_body(h); link_row_places(h); return; }
+        /* debug (2026-12-23): rows looking ready when the list should not be usable - each row's "cannot be used"
+           bit (+0x60 & 2), the plate's look (control), its name's look and state, logged when they change */
+        if (g_debug && idx < 8) {
+            static u32 last[8], t0;
+            u32 now = GetTickCount();
+            u32 key = (fl & 0xff) | (u32)L2D_GetControl(h) << 8 | (u32)L2D_GetNodeControl(h, 2) << 16 | (u32)P[0x31] << 24;
+            if (!g_dbg_link_open) { memset(last, 0xff, sizeof last); t0 = now; g_dbg_link_open = 1; LOG("dlink: list open"); }
+            if (key != last[idx]) {
+                last[idx] = key;
+                LOG("dlink row %d: +60 %08x (bit 2: %d) control %d name %d state %d cursor %d, %u ms after open", idx, fl,
+                    (fl & 2) != 0, L2D_GetControl(h), L2D_GetNodeControl(h, 2), P[0x31], (s8)cmd[0x354], now - t0);
+            }
+        }
         L2D_SetNodeText(h, 1, "");
         /* the game puts the whole plate in control 0 when the cursor reaches it (flag 4) */
         int selected = (fl & 4) != 0;
