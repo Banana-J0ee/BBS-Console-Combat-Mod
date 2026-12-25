@@ -128,6 +128,13 @@ void style_timer_tick(u8 *cmd) {
        end, both parts; style attacks are 0x10, items 0x12).  cmd+0x60 0xc000 is no use: set in combos too. */
     { u8 *m = G(u8*, 0x10f9ee40), *pl = m ? *(u8**)(m + 0x118) : NULL;
       if (pl && *(u16*)(pl + 0x304) == 0x14) return; }
+    /* ... and from the moment it is fired (+0x60 0x20000 available with 0x4000 fired, as finisher_hook reads them):
+       the player only goes into state 0x14 a frame or two later.  Ended in between (reported on 1.13: a finisher
+       mashed as the timer ran out), 232c10 cleared "available" and the game's end of the finisher (233f70, which
+       starts by testing it) never ran: "fired" stayed set, and attacks, the command menu and Slide were dead until
+       the room changed (reproduced 2026-12-24 by ending the style the frame the finisher was fired).  The finisher
+       ends the style itself, as in the game. */
+    if ((f60 & 0x24000) == 0x24000) return;
     g_st_left -= dt;
     if (g_st_left > 0) return;
     LOG("style: time out, style %x level %d ends", id, lv);
