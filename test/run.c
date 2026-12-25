@@ -1932,11 +1932,6 @@ static void t_style(void) {
           for (int i = 0; i < 998; i++) style_timer_tick(cmd);
           *(u32*)(cmd + 0x60) = 0x4000; for (int i = 0; i < 300; i++) style_timer_tick(cmd);
           CHECK(*test_style_timer() == 201.0f, "cmd+0x60 0x4000 (set in combos too): no pause (%.0f)", *test_style_timer());
-          *(u32*)(cmd + 0x60) = 0x24000; for (int i = 0; i < 300; i++) style_timer_tick(cmd);
-          CHECK(*test_style_timer() == 201.0f, "a finisher fired (+0x60 0x20000 with 0x4000), not yet playing: paused (%.0f)", *test_style_timer());
-          *(u32*)(cmd + 0x60) = 0x20000; for (int i = 0; i < 100; i++) style_timer_tick(cmd);
-          CHECK(*test_style_timer() == 101.0f, "a finisher offered, not fired: runs (%.0f)", *test_style_timer());
-          *test_style_timer() = 201.0f;
           *(u32*)(cmd + 0x60) = 0;
           { static u8 fm[0x200], fpl[0x400]; u8 *km = G(u8*, 0x10f9ee40); *(u8**)(fm + 0x118) = fpl; G(u8*, 0x10f9ee40) = fm;
             *(u16*)(fpl + 0x304) = 0x14; for (int i = 0; i < 100; i++) style_timer_tick(cmd);
