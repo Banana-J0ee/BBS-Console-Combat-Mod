@@ -1222,6 +1222,25 @@ void test_cb_set(int len, int air, float win, const char *ends) {
 }
 int test_cb_pending(void) { return g_cb_pend ? g_cb_pstep : 0; }
 
+/* Wingblade's swords after a command (2026-12-24).  The style's sword controller (player+0x3b8, made by 28bb40,
+   updated each frame by 28c490 from the player update at 220afc: +0x30 its mode, +0x32 the mask of swords that
+   float) looks at which attack the player starts (player+0x422: a2 / a3 / a4 the style hits send 2 swords away
+   each, a5 the dash and a6 the finisher bring all 6) only on the frame an attack starts (player+0x31c 0x400000,
+   one frame).  During a command it is in mode 3, which goes back to mode 1 on that same flag without looking at the
+   attack.  A command cut short or taking a combo step starts the next style hit on the very frame the command ends,
+   so the hit was missed: after a command in step 3 the dash never brought its swords (debug log 2026-12-24: mode 1
+   all through the dash, mode 4 in every other dash).  In the game a command plays out and the controller is back in
+   mode 1 before the next attack.  When the controller has just gone from mode 3 to mode 1 on the first frame of
+   one of the style's attacks (a2..a6, the animations it looks for), its update runs once more, now in mode 1, so it
+   takes the hit as the game would a frame later. */
+static void MSABI wb_ctl_hook(u8 *ctl, u8 *pl) {
+    u8 was = ctl ? ctl[0x30] : 0;
+    FN(void, 0x28c490, u8*, u8*)(ctl, pl);
+    u16 anim = pl ? *(u16*)(pl + 0x422) : 0;
+    if (ctl && pl && was == 3 && ctl[0x30] == 1 && (*(u32*)(pl + 0x31c) & 0x400000) && anim >= 0xa2 && anim <= 0xa6) {
+        FN(void, 0x28c490, u8*, u8*)(ctl, pl);
+    }
+}
 static void MSABI tick_hook(u8 *pl) {
     DWORD t0 = g_debug ? GetTickCount() : 0;
     frame_gap_log(pl, t0);
@@ -1423,6 +1442,7 @@ void speed_apply(void) {
     hook_ctx(&S_fall_hover, h_hover, "fall hover");
     if (c_launch) hook_ctx(&S_launch, h_launch, "launch height");
     hook_call(0x220b1d, 0x23b3a0, tick_hook, "player tick");
+    if (c_cc || c_cb_on) hook_call(0x220afc, 0x28c490, wb_ctl_hook, "Wingblade swords after a command");
     if (c_as_lock > 0.0f) {
         hook_ctx(&S_move_dec, h_move_dec, "movement command decode (Air Slide lock)");
         hook_ctx(&S_hover_slide, h_hover_slide, "style hover Air Slide (Air Slide lock)");
